@@ -109,3 +109,19 @@ const main = P.engineFor('main');
 assert.equal(main.challenge, true);
 assert.equal(main.planOf('2026-12-21').title, 'Gym A');
 console.log('swaps and profiles: all passed');
+
+// ---- Lily: cardio days and a calorie range ----
+const lily = P.engineFor('lily', JSON.parse(fs.readFileSync(new URL('../public/plans/lily.json', import.meta.url))));
+const tue = lily.planOf('2026-12-22');
+assert.equal(tue.title, 'Pilates and erg');
+assert.deepEqual(tue.erg[0].fields, ['minutes', 'rate']);
+assert.ok(tue.items.some(i => i.name === 'Core and leg Pilates'));
+assert.equal(P.autoDone('cardio', { erg: [{ minutes: '25' }] }, tue), true);
+assert.equal(lily.planOf('2026-12-26').lifts[1].n, 'Romanian deadlift');
+assert.ok(P.altsFor({ n: 'Romanian deadlift' }).includes('Deadlift'));
+assert.ok(P.altsFor({ n: 'Hip thrust' }).includes('Glute bridge'));
+assert.equal(lily.planOf('2026-12-27').rest, true);
+const lf = lily.foodTarget('2026-12-22', () => null);
+assert.deepEqual([lf.min, lf.max, lf.range], [1700, 2000, true]);
+assert.deepEqual(lily.proteinRange, [65, 75]);
+console.log('lily: all passed');

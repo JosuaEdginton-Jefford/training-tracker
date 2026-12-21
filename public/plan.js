@@ -121,6 +121,7 @@
     if (id === 'weights') return liftsLogged(data);
     if (id === 'ut2') return plan.items.some(x => x.id === 'ut2') && splits(data) >= 2;
     if (id === 'ut1') return plan.items.some(x => x.id === 'ut1') && splits(data) >= 3;
+    if (id === 'cardio') return (data.erg || []).some(e => e && Object.values(e).some(v => String(v).trim()));
     return false;
   }
   const done = (id, data, plan) => (data.ticks || []).includes(id) || autoDone(id, data, plan);
@@ -165,7 +166,7 @@
   }
 
 
-  // ---- Similar movements, for the swap dropdown. No deadlifts, hip thrusts, back extensions or leg curls. ----
+  // ---- Similar movements, for the swap dropdown ----
   const ALTS = {
     squat: [['Hack squat', 'lower'], ['Leg press', 'lower'], ['Pendulum squat', 'lower'], ['Smith machine squat', 'lower'], ['Goblet squat', 'lower'], ['Belt squat', 'lower']],
     single: [['Split squat', 'lower'], ['Reverse lunge', 'lower'], ['Walking lunge', 'lower'], ['Step-up', 'lower'], ['Single-leg leg press', 'lower']],
@@ -182,6 +183,9 @@
     rear: [['Rear delt fly', 'iso'], ['Face pull', 'iso'], ['Reverse pec deck', 'iso']],
     bicep: [['EZ curl', 'iso'], ['Hammer curl', 'iso'], ['Incline DB curl', 'iso'], ['Preacher curl', 'iso'], ['Cable curl', 'iso']],
     tricep: [['Rope pushdown', 'iso'], ['Overhead triceps extension', 'iso'], ['Skull crusher', 'iso'], ['Dip machine', 'iso']],
+    hinge: [['Romanian deadlift', 'lower'], ['Deadlift', 'lower'], ['Trap bar deadlift', 'lower'], ['DB Romanian deadlift', 'lower'], ['Good morning', 'lower'], ['Back extension', 'iso'], ['Cable pull-through', 'iso']],
+    glute: [['Hip thrust', 'lower'], ['Smith machine hip thrust', 'lower'], ['Glute bridge', 'lower'], ['Cable kickback', 'iso']],
+    ham: [['Lying leg curl', 'iso'], ['Seated leg curl', 'iso'], ['Nordic curl', 'bw']],
   };
   const lc = s => String(s || '').toLowerCase();
   const groupOf = name => Object.keys(ALTS).find(g => ALTS[g].some(([n]) => lc(n) === lc(name))) || null;
@@ -221,12 +225,16 @@
       const sess = (cfg.sessions || {})[code];
       const list = sess ? (Array.isArray(sess) ? sess : sess.lifts || []) : [];
       const lifts = list.map((L, j) => { const s = +L.sets || sets, M = { ...L, inc: L.inc || incOf(L.n), slot: code + ':' + j, sets: s, target: s + ' x ' + L.r }; M.eff = effortG(M); return M; });
-      const items = [];
-      if (sess) { if (cfg.warmup !== false) items.push({ id: 'mobility', name: 'Warm-up', detail: cfg.warmup || '10 min' }); items.push({ id: 'weights', name: code, detail: lifts.length + ' lifts' }); }
-      for (const x of (sess && !Array.isArray(sess) && sess.extras) || []) items.push({ id: x.id || lc(x.name).replace(/[^a-z0-9]+/g, '-'), name: x.name, detail: x.detail || '' });
-      return { key, code, gym: sess ? code : null, week: 0, wk: -1, phase: cfg.phase || '', title: sess ? code : started ? 'Rest day' : 'Not started yet', rest: !sess, note: '', items, lifts, erg: [] };
+      const items = [], obj = sess && !Array.isArray(sess) ? sess : {};
+      const erg = (obj.cardio || []).map(c => ({ label: c.label, target: c.target || '', note: c.note || '', fields: c.fields || ['split', 'rate'], eff: c.rpe ? { aim: 'RPE ' + c.rpe, why: c.why || '' } : null }));
+      if (lifts.length) { if (cfg.warmup !== false) items.push({ id: 'mobility', name: 'Warm-up', detail: cfg.warmup || '10 min' }); items.push({ id: 'weights', name: code, detail: lifts.length + ' lifts', main: true }); }
+      if (erg.length) items.push({ id: 'cardio', name: erg.length > 1 ? erg.length + ' pieces' : erg[0].label, detail: 'from what you log', main: true });
+      for (const x of obj.extras || []) items.push({ id: x.id || lc(x.name).replace(/[^a-z0-9]+/g, '-'), name: x.name, detail: x.detail || '', main: !!x.main });
+      return { key, code, gym: lifts.length ? code : null, session: !!sess, week: 0, wk: -1, phase: cfg.phase || '', title: sess ? code : started ? 'Rest day' : 'Not started yet', rest: !sess, note: '', items, lifts, erg };
     }
+    const kr = cfg.kcalRange, pr = cfg.proteinRange;
     function foodTargetG(key, get) {
+      if (kr) return { target: +kr[1], min: +kr[0], max: +kr[1], range: true, owed: 0 };
       if (!kcal) return { target: 0, owed: 0 };
       if (!cfg.rollover) return { target: kcal, owed: 0 };
       let owed = 0;
@@ -234,7 +242,7 @@
       const lo = +cfg.kcalMin || kcal - 800, hi = +cfg.kcalMax || kcal + 800;
       return { target: Math.max(lo, Math.min(hi, kcal + owed)), owed, capped: kcal + owed > hi ? 'high' : kcal + owed < lo ? 'low' : '' };
     }
-    return { id: cfg.id || 'friend', name: cfg.name || '', challenge: false, kcal, protein, rollover: !!cfg.rollover, planOf: planOfG, foodTarget: foodTargetG, effortFor: effortG };
+    return { id: cfg.id || 'friend', name: cfg.name || '', challenge: false, kcal: kr ? +kr[1] : kcal, protein: pr ? +pr[0] : protein, proteinRange: pr ? [+pr[0], +pr[1]] : null, kcalRange: kr ? [+kr[0], +kr[1]] : null, rollover: !!cfg.rollover && !kr, planOf: planOfG, foodTarget: foodTargetG, effortFor: effortG };
   }
   // Your own engine: the Christmas challenge block above
   const mainEngine = { id: 'main', name: '', challenge: true, kcal: KCAL, protein: PROTEIN, rollover: true, planOf, foodTarget, effortFor: null };

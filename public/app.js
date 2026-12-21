@@ -122,11 +122,11 @@
         `<button class="add" data-act="addset" data-name="${esc(L.n)}">+ Set</button></section>`;
     }
     const erg = d.erg || [];
+    const FIELD = { split: ['Split, e.g. 2:25.0', 'text'], rate: ['Rate', 'numeric'], minutes: ['Minutes', 'decimal'], km: ['Distance, km', 'decimal'], metres: ['Metres', 'numeric'] };
     p.erg.forEach((e, i) => {
-      const v = erg[i] || {};
-      h += `<section class="card"><h3>${esc(e.label)}</h3><p class="hint">${esc(e.target)}</p><p class="eff">${esc(e.eff.aim)}<span> · ${esc(e.eff.why)}</span></p>` +
-        `<div class="set erg"><input data-f="split" data-erg="${i}" value="${esc(v.split || '')}" placeholder="Split, e.g. 2:25.0" autocomplete="off" aria-label="${esc(e.label)} average split">` +
-        `<input inputmode="numeric" data-f="rate" data-erg="${i}" value="${esc(v.rate || '')}" placeholder="Rate" aria-label="${esc(e.label)} rate"></div></section>`;
+      const v = erg[i] || {}, fields = e.fields || ['split', 'rate'];
+      h += `<section class="card"><h3>${esc(e.label)}</h3><p class="hint">${esc(e.target)}${e.note ? '<br>' + esc(e.note) : ''}</p>${e.eff ? `<p class="eff">${esc(e.eff.aim)}${e.eff.why ? `<span> · ${esc(e.eff.why)}</span>` : ''}</p>` : ''}` +
+        `<div class="set erg">${fields.map(f => { const [ph, mode] = FIELD[f] || [f, 'text']; return `<input inputmode="${mode}" data-f="${esc(f)}" data-erg="${i}" value="${esc(v[f] || '')}" placeholder="${esc(ph)}" autocomplete="off" aria-label="${esc(e.label)} ${esc(ph)}">`; }).join('')}</div></section>`;
     });
 
     if (E.challenge) {
@@ -143,21 +143,24 @@
     }
 
     const ft = E.foodTarget(k, get), f = d.food || {};
-    const kcalBit = ft.target ? `<b>${num(+f.kcal || 0)}</b> of ${num(ft.target)} kcal` : `<b>${num(+f.kcal || 0)}</b> kcal`;
-    const protBit = E.protein ? ` · <b>${num(+f.protein || 0)}</b> of ${num(E.protein)} g protein` : '';
+    const kcalBit = ft.target ? `<b>${num(+f.kcal || 0)}</b> of ${esc(kcalText(ft))}` : `<b>${num(+f.kcal || 0)}</b> kcal`;
+    const protBit = E.protein ? ` · <b>${num(+f.protein || 0)}</b> of ${esc(protText())}` : '';
     h += `<button class="card foodlink" data-act="tab" data-tab="food"><span>Food</span><span>${kcalBit}${protBit}</span></button>`;
     h += card('Notes', `<textarea data-f="notes" placeholder="How it felt, niggles, swaps" aria-label="Notes">${esc(d.notes || '')}</textarea>`);
     return h;
   }
 
-  const foodLine = (ft, f) => { const e = +f.kcal || 0; if (!e) return 'Nothing logged yet'; if (!ft.target) return num(e) + ' kcal logged'; const left = ft.target - e; return left > 0 ? num(left) + ' kcal to go' : 'Target hit' + (left < 0 ? ', ' + num(-left) + ' over' : ''); };
+  const kcalText = ft => (ft.range ? num(ft.min) + '-' + num(ft.max) + ' kcal' : ft.target ? num(ft.target) + ' kcal' : '');
+  const protText = () => (E.proteinRange ? E.proteinRange.join('-') + ' g protein' : E.protein ? num(E.protein) + ' g protein' : '');
+  const foodLine = (ft, f) => { const e = +f.kcal || 0; if (!e) return 'Nothing logged yet'; if (ft.range) return e < ft.min ? num(ft.min - e) + ' kcal to reach ' + num(ft.min) : e <= ft.max ? 'In range, ' + num(ft.max - e) + ' kcal under the cap' : num(e - ft.max) + ' kcal over the ' + num(ft.max) + ' cap'; if (!ft.target) return num(e) + ' kcal logged'; const left = ft.target - e; return left > 0 ? num(left) + ' kcal to go' : 'Target hit' + (left < 0 ? ', ' + num(-left) + ' over' : ''); };
   function foodHint(ft, f) {
     const bits = [];
     if (ft.fixed) bits.push('Counts as exactly 3,800, whatever you eat.');
     else if (ft.owed > 0) bits.push('Includes ' + num(ft.owed) + ' kcal carried over from earlier this week' + (ft.capped === 'high' ? ', capped at 4,600.' : '.'));
     else if (ft.owed < 0) bits.push(num(-ft.owed) + ' kcal surplus taken off' + (ft.capped === 'low' ? ', with a floor of 3,000.' : '.'));
     const p = +f.protein || 0;
-    if (E.protein) bits.push(p >= E.protein ? 'Protein done.' : num(E.protein - p) + ' g protein to go.');
+    if (E.proteinRange) bits.push(p < E.proteinRange[0] ? num(E.proteinRange[0] - p) + ' g protein to go.' : p <= E.proteinRange[1] ? 'Protein in range.' : 'Protein done.');
+    else if (E.protein) bits.push(p >= E.protein ? 'Protein done.' : num(E.protein - p) + ' g protein to go.');
     return bits.join(' ');
   }
   function weekOwed(mon) {
@@ -167,7 +170,7 @@
   }
   function viewFood() {
     const k = S.date, f = (get(k) || {}).food || {}, ft = E.foodTarget(k, get);
-    let h = head(`${dateSub(k)}<h1>Food</h1><div class="sub" id="foodtarget">${[ft.target ? num(ft.target) + ' kcal' : '', E.protein ? num(E.protein) + ' g protein' : ''].filter(Boolean).join(' · ') || 'Log what you ate'}</div>`);
+    let h = head(`${dateSub(k)}<h1>Food</h1><div class="sub" id="foodtarget">${[kcalText(ft), protText()].filter(Boolean).join(' · ') || 'Log what you ate'}</div>`);
     const field = (n, label, unit) => `<label class="fld"><span>${label}</span><input inputmode="numeric" data-food="${n}" value="${esc(f[n] || '')}" placeholder="${unit}" aria-label="${label} for ${esc(P.fmt(k, { weekday: 'long' }))}"></label>`;
     h += card('Logged', field('kcal', 'Calories', 'kcal') + field('protein', 'Protein', 'g') + field('carbs', 'Carbs', 'g') + field('fat', 'Fat', 'g') +
       `<p class="big" id="foodbig">${esc(foodLine(ft, f))}</p><p class="hint" id="foodhint">${esc(foodHint(ft, f))}</p>`);
@@ -175,7 +178,7 @@
     let rows = '';
     for (let i = 0; i < 7; i++) {
       const kk = P.addDays(mon, i), ff = (get(kk) || {}).food || {}, t = E.foodTarget(kk, get), cur = kk === k;
-      rows += `<tr data-act="pick" data-d="${kk}"${cur ? ' class="cur"' : ''}><td>${esc(P.fmt(kk, { weekday: 'short', day: 'numeric' }))}</td><td>${num(t.target)}</td>` +
+      rows += `<tr data-act="pick" data-d="${kk}"${cur ? ' class="cur"' : ''}><td>${esc(P.fmt(kk, { weekday: 'short', day: 'numeric' }))}</td><td>${t.range ? num(t.min) + '-' + num(t.max) : t.target ? num(t.target) : '–'}</td>` +
         `<td${cur ? ' id="fk"' : ''}>${ff.kcal ? num(ff.kcal) : '–'}</td><td${cur ? ' id="fp"' : ''}>${ff.protein ? num(ff.protein) + ' g' : '–'}</td></tr>`;
     }
     h += card('This week', `<table class="tbl"><thead><tr><th>Day</th><th>Target</th><th>Eaten</th><th>Protein</th></tr></thead><tbody>${rows}</tbody></table>` +
@@ -188,10 +191,11 @@
   function viewWeekPlain() {
     const mon = P.mondayOf(S.date), keys = Array.from({ length: 7 }, (_, i) => P.addDays(mon, i));
     const rows = keys.map(k => ({ k, p: E.planOf(k), d: get(k) || {} }));
-    const planned = rows.filter(r => r.p.gym).length, done = rows.filter(r => r.p.gym && P.done('weights', r.d, r.p)).length;
+    const isDone = r => r.p.items.some(it => (it.main || it.id === 'weights' || it.id === 'cardio') && P.done(it.id, r.d, r.p));
+    const planned = rows.filter(r => r.p.session).length, done = rows.filter(r => r.p.session && isDone(r)).length;
     let h = head(`<div class="sub">${esc(P.fmt(mon, { day: 'numeric', month: 'short' }))} to ${esc(P.fmt(keys[6], { day: 'numeric', month: 'short' }))}</div><h1>This week</h1><div class="sub">${esc(E.planOf(mon).phase || '')}</div>`, 7, 'week');
     h += card('Sessions', `<p class="big">${done} of ${planned} done</p>`);
-    h += card('Days', rows.map(r => `<button class="dayrow" data-act="go" data-d="${r.k}"><span>${esc(P.fmt(r.k, { weekday: 'short', day: 'numeric' }))} · ${esc(r.p.title)}</span><span class="pts">${r.p.gym ? (P.done('weights', r.d, r.p) ? '✓ done' : '') : ''}</span></button>`).join(''));
+    h += card('Days', rows.map(r => `<button class="dayrow" data-act="go" data-d="${r.k}"><span>${esc(P.fmt(r.k, { weekday: 'short', day: 'numeric' }))} · ${esc(r.p.title)}</span><span class="pts">${r.p.session && isDone(r) ? '✓ done' : ''}</span></button>`).join(''));
     return h;
   }
   function viewWeek() {
@@ -210,10 +214,10 @@
     return h;
   }
 
-  const has = d => !!d && !!(Object.keys(d.lifts || {}).length || (d.erg || []).some(e => e && (e.split || e.rate)) || (d.ticks || []).length || (d.extras || []).length || (d.food && (d.food.kcal || d.food.protein)) || d.notes);
+  const has = d => !!d && !!(Object.keys(d.lifts || {}).length || (d.erg || []).some(e => e && Object.values(e).some(v => String(v).trim())) || (d.ticks || []).length || (d.extras || []).length || (d.food && (d.food.kcal || d.food.protein)) || d.notes);
   function summary(d) {
     const sets = Object.values(d.lifts || {}).reduce((s, a) => s + (a || []).filter(x => x && (x.kg || x.reps)).length, 0);
-    const erg = (d.erg || []).filter(e => e && e.split).map(e => e.split), bits = [];
+    const erg = (d.erg || []).filter(e => e && (e.split || e.minutes || e.km)).map(e => e.split || (e.km ? e.km + ' km' : e.minutes + ' min')), bits = [];
     if (sets) bits.push(sets + ' sets');
     if (erg.length) bits.push('erg ' + erg.join(', '));
     if (d.food && d.food.kcal) bits.push(num(d.food.kcal) + ' kcal');
@@ -262,13 +266,13 @@
   // ---- CSV in and out ----
   const cell = v => { v = String(v ?? ''); if (/^[=+@]/.test(v)) v = "'" + v; return /[",\r\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
   function csv(kind) {
-    const out = kind === 'food' ? [['Date', 'Calories', 'Protein g', 'Carbs g', 'Fat g', 'Target']] : [['Date', 'Session', 'Exercise', 'Set', 'Kg', 'Reps', 'Split', 'Rate', 'Notes']];
+    const out = kind === 'food' ? [['Date', 'Calories', 'Protein g', 'Carbs g', 'Fat g', 'Target']] : [['Date', 'Session', 'Exercise', 'Set', 'Kg', 'Reps', 'Split', 'Rate', 'Notes', 'Minutes', 'Km']];
     for (const k of dates().sort()) {
       const d = get(k) || {}, q = E.planOf(k);
       if (kind === 'food') { const f = d.food || {}; if (f.kcal || f.protein || f.carbs || f.fat) out.push([k, f.kcal || '', f.protein || '', f.carbs || '', f.fat || '', E.foodTarget(k, get).target]); continue; }
       const n0 = out.length, add = r => out.push([k, q.title, ...r, out.length === n0 ? d.notes || '' : '']);
       for (const [ex, sets] of Object.entries(d.lifts || {})) (sets || []).forEach((s, i) => { if (s && (s.kg || s.reps)) add([ex, i + 1, s.kg || '', s.reps || '', '', '']); });
-      (d.erg || []).forEach((e, j) => { if (e && (e.split || e.rate)) add([(q.erg[j] || {}).label || 'Erg piece ' + (j + 1), j + 1, '', '', e.split || '', e.rate || '']); });
+      (d.erg || []).forEach((e, j) => { if (e && (e.split || e.rate || e.minutes || e.km)) { add([(q.erg[j] || {}).label || 'Piece ' + (j + 1), j + 1, '', '', e.split || '', e.rate || '']); out[out.length - 1].push(e.minutes || '', e.km || ''); } });
       if (out.length === n0 && d.notes) add(['', '', '', '', '', '']);
     }
     const blob = new Blob(['\ufeff' + out.map(r => r.map(cell).join(',')).join('\r\n')], { type: 'text/csv' });
