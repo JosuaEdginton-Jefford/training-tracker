@@ -115,9 +115,11 @@ const lily = P.engineFor('lily', JSON.parse(fs.readFileSync(new URL('../public/p
 const tue = lily.planOf('2026-12-22');
 assert.equal(tue.title, 'Pilates and erg');
 assert.deepEqual(tue.erg[0].fields, ['minutes', 'rate']);
-assert.ok(tue.items.some(i => i.name === 'Core and leg Pilates'));
+assert.deepEqual(tue.items.map(i => i.name), ['Core workout', 'Leg and general Pilates', 'Erg, easy (evening)']);
 assert.equal(P.autoDone('cardio', { erg: [{ minutes: '25' }] }, tue), true);
+assert.equal(lily.planOf('2026-12-26').title, 'Glutes');
 assert.equal(lily.planOf('2026-12-26').lifts[1].n, 'Romanian deadlift');
+assert.ok(P.altsFor({ n: 'Hip abduction machine' }).length > 1);
 assert.ok(P.altsFor({ n: 'Romanian deadlift' }).includes('Deadlift'));
 assert.ok(P.altsFor({ n: 'Hip thrust' }).includes('Glute bridge'));
 assert.equal(lily.planOf('2026-12-27').rest, true);

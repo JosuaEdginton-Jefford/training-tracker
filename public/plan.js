@@ -184,8 +184,10 @@
     bicep: [['EZ curl', 'iso'], ['Hammer curl', 'iso'], ['Incline DB curl', 'iso'], ['Preacher curl', 'iso'], ['Cable curl', 'iso']],
     tricep: [['Rope pushdown', 'iso'], ['Overhead triceps extension', 'iso'], ['Skull crusher', 'iso'], ['Dip machine', 'iso']],
     hinge: [['Romanian deadlift', 'lower'], ['Deadlift', 'lower'], ['Trap bar deadlift', 'lower'], ['DB Romanian deadlift', 'lower'], ['Good morning', 'lower'], ['Back extension', 'iso'], ['Cable pull-through', 'iso']],
-    glute: [['Hip thrust', 'lower'], ['Smith machine hip thrust', 'lower'], ['Glute bridge', 'lower'], ['Cable kickback', 'iso']],
+    glute: [['Hip thrust', 'lower'], ['Smith machine hip thrust', 'lower'], ['Glute bridge', 'lower']],
+    kickback: [['Cable kickback', 'iso'], ['Glute kickback machine', 'iso'], ['Banded kickback', 'iso']],
     ham: [['Lying leg curl', 'iso'], ['Seated leg curl', 'iso'], ['Nordic curl', 'bw']],
+    abductor: [['Hip abduction machine', 'iso'], ['Cable hip abduction', 'iso'], ['Banded side walk', 'bw']],
   };
   const lc = s => String(s || '').toLowerCase();
   const groupOf = name => Object.keys(ALTS).find(g => ALTS[g].some(([n]) => lc(n) === lc(name))) || null;
@@ -228,8 +230,8 @@
       const items = [], obj = sess && !Array.isArray(sess) ? sess : {};
       const erg = (obj.cardio || []).map(c => ({ label: c.label, target: c.target || '', note: c.note || '', fields: c.fields || ['split', 'rate'], eff: c.rpe ? { aim: 'RPE ' + c.rpe, why: c.why || '' } : null }));
       if (lifts.length) { if (cfg.warmup !== false) items.push({ id: 'mobility', name: 'Warm-up', detail: cfg.warmup || '10 min' }); items.push({ id: 'weights', name: code, detail: lifts.length + ' lifts', main: true }); }
-      if (erg.length) items.push({ id: 'cardio', name: erg.length > 1 ? erg.length + ' pieces' : erg[0].label, detail: 'from what you log', main: true });
       for (const x of obj.extras || []) items.push({ id: x.id || lc(x.name).replace(/[^a-z0-9]+/g, '-'), name: x.name, detail: x.detail || '', main: !!x.main });
+      if (erg.length) items.push({ id: 'cardio', name: erg.length > 1 ? erg.length + ' pieces' : erg[0].label, detail: 'from what you log', main: true });
       return { key, code, gym: lifts.length ? code : null, session: !!sess, week: 0, wk: -1, phase: cfg.phase || '', title: sess ? code : started ? 'Rest day' : 'Not started yet', rest: !sess, note: '', items, lifts, erg };
     }
     const kr = cfg.kcalRange, pr = cfg.proteinRange;

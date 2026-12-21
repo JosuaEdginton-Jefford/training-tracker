@@ -18,7 +18,7 @@
     "Run-walk",
     "Erg",
     "Erg",
-    "Legs",
+    "Glutes",
     "Rest"
   ],
   "sessions": {
@@ -58,14 +58,19 @@
     "Pilates and erg": {
       "extras": [
         {
-          "name": "Core and leg Pilates",
-          "detail": "30-45 min",
+          "name": "Core workout",
+          "detail": "morning",
+          "main": true
+        },
+        {
+          "name": "Leg and general Pilates",
+          "detail": "morning",
           "main": true
         }
       ],
       "cardio": [
         {
-          "label": "Erg, easy",
+          "label": "Erg, easy (evening)",
           "target": "20-30 min, rate about 18-20",
           "note": "No monitor: count strokes for 15 seconds and times by 4 to get the rate.",
           "fields": [
@@ -92,35 +97,6 @@
         }
       ]
     },
-    "Legs": [
-      {
-        "n": "Leg press",
-        "r": "8-12"
-      },
-      {
-        "n": "Romanian deadlift",
-        "r": "8-10"
-      },
-      {
-        "n": "Hip thrust",
-        "r": "8-12"
-      },
-      {
-        "n": "Walking lunge",
-        "r": "10 a leg",
-        "sets": 2
-      },
-      {
-        "n": "Lying leg curl",
-        "r": "10-12",
-        "sets": 2
-      },
-      {
-        "n": "Calf raise",
-        "r": "12-15",
-        "sets": 2
-      }
-    ],
     "Run-walk": {
       "cardio": [
         {
@@ -135,6 +111,30 @@
           "why": "you should be able to say a few words while jogging"
         }
       ]
-    }
+    },
+    "Glutes": [
+      {
+        "n": "Hip thrust",
+        "r": "8-12"
+      },
+      {
+        "n": "Romanian deadlift",
+        "r": "8-10"
+      },
+      {
+        "n": "Split squat",
+        "r": "8-10 a leg"
+      },
+      {
+        "n": "Hip abduction machine",
+        "r": "12-20",
+        "sets": 2
+      },
+      {
+        "n": "Cable kickback",
+        "r": "12-15 a leg",
+        "sets": 2
+      }
+    ]
   }
 }
