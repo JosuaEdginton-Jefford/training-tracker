@@ -22,11 +22,11 @@ You need a free Cloudflare account. Nothing here needs an API token, and you nev
    - Application domain: your `pages.dev` address from step 2.
    - Session duration: 1 month, so you don't have to sign in every day.
    - Add a policy with the action Allow, including Emails, with your own email address.
-   - Save it, then copy the **Application Audience (AUD) Tag** from the application's settings.
+   - Save it.
 5. **Tell the API about Access.** Back in the Pages project, go to Settings, then Variables and Secrets, and add these for Production:
-   - `TEAM_DOMAIN`: `https://<your-team-name>.cloudflareaccess.com`
-   - `POLICY_AUD`: the AUD tag from step 4
-   - `ALLOWED_EMAIL` (optional): your email, as a second lock
+   - `TEAM_DOMAIN`: `https://<your-team-name>.cloudflareaccess.com` (Zero Trust shows your team name under Settings)
+   - `ALLOWED_EMAIL`: the email address you allowed in step 4
+   - `POLICY_AUD` (optional): the application's Audience (AUD) tag, if you can find it, as a second lock
 6. **Redeploy.** Go to Deployments and retry the latest deployment, so the binding and variables take effect.
 7. **Put it on your phone.** Open the address in Safari, sign in with the code Cloudflare emails you, then tap Share, then Add to Home Screen. On your laptop, open the same address in any browser.
 8. **Bring over the old set log.** In the old set log, tap Download for Excel. In this app, go to History and tap Import the old set log's CSV.

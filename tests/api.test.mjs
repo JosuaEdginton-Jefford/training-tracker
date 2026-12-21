@@ -88,4 +88,11 @@ assert.equal((await req('days/2026-12-22', { method: 'PUT', body: 'x'.repeat(700
 env.ALLOWED_EMAIL = 'someone@else.com';
 assert.equal((await req('ping')).status, 401);
 delete env.ALLOWED_EMAIL;
+
+// Email lock with no audience tag
+const env2 = { DB, TEAM_DOMAIN: TEAM, ALLOWED_EMAIL: 'Me@Example.com' };
+const call2 = (tok, e = env2) => onRequest({ request: new Request('https://x/api/ping', { headers: { 'cf-access-jwt-assertion': tok } }), env: e, params: { path: ['ping'] } });
+assert.equal((await call2(good)).status, 200, 'email lock alone works, case-insensitive');
+assert.equal((await call2(await token({ aud: ['any'], iss: TEAM, email: 'stranger@example.com', exp: Date.now() / 1000 + 600 }))).status, 401);
+assert.equal((await call2(good, { DB, TEAM_DOMAIN: TEAM })).status, 503, 'with neither lock set, the API stays shut');
 console.log('api: all passed');

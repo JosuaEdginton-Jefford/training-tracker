@@ -1,6 +1,6 @@
 // API for the tracker: one JSON document per day, stored in Cloudflare D1.
 // Every request must carry a valid Cloudflare Access token for this app, so the data is never public.
-// Needs: a D1 binding called DB, and the variables TEAM_DOMAIN and POLICY_AUD (see README).
+// Needs: a D1 binding called DB, the variable TEAM_DOMAIN, and ALLOWED_EMAIL and/or POLICY_AUD (see README).
 
 import { accessUser } from '../../lib/access.js';
 
@@ -9,7 +9,7 @@ const json = (body, status = 200) => new Response(JSON.stringify(body), { status
 const row = r => ({ date: r.date, data: JSON.parse(r.data), updatedAt: r.updated_at, serverTs: r.server_ts });
 
 export async function onRequest({ request, env, params }) {
-  if (!env.TEAM_DOMAIN || !env.POLICY_AUD || !env.DB) return json({ error: 'setup', missing: ['TEAM_DOMAIN', 'POLICY_AUD', 'DB'].filter(k => !env[k]) }, 503);
+  if (!env.TEAM_DOMAIN || !(env.ALLOWED_EMAIL || env.POLICY_AUD) || !env.DB) return json({ error: 'setup', missing: [['TEAM_DOMAIN', env.TEAM_DOMAIN], ['ALLOWED_EMAIL or POLICY_AUD', env.ALLOWED_EMAIL || env.POLICY_AUD], ['DB', env.DB]].filter(([, v]) => !v).map(([k]) => k) }, 503);
   const who = await accessUser(request, env);
   if (!who) return json({ error: 'signin' }, 401);
   const path = [].concat(params.path || []);
