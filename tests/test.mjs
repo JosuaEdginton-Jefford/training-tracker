@@ -25,7 +25,7 @@ assert.equal(P.todayKey(new Date(2026, 11, 21, 6, 0).getTime()), '2026-12-21');
 
 // ---- Suggestions ----
 const bench = p('2026-12-21').lifts[1];
-assert.equal(P.suggest(bench, 1, []).aim, 'First time: find a weight that leaves 3-4 reps in reserve');
+assert.equal(P.suggest(bench, 1, []).aim, 'find a weight that leaves 3-4 reps in reserve');
 assert.equal(P.suggest(bench, 2, [{ key: '2026-12-21', sets: [{ kg: '50', reps: '8' }, { kg: '50', reps: '8' }] }]).aim, '52.5 kg');
 assert.equal(P.suggest(bench, 2, [{ key: '2026-12-21', sets: [{ kg: '50', reps: '8' }, { kg: '50', reps: '6' }] }]).aim, '50 kg, aim for 8 on every set');
 const row = p('2026-12-21').lifts[2];
@@ -75,3 +75,37 @@ const s1 = P.weekSummary(k1, k => W1[k], '2026-12-20');
 assert.equal(s1.raw, 4.5);
 assert.equal(s1.mult, 1);
 console.log('plan, food and points: all passed');
+
+// ---- Swaps ----
+const gymA = P.planOf('2026-12-28');
+assert.ok(P.altsFor(gymA.lifts[1]).includes('DB bench press'));
+assert.ok(!P.altsFor({ n: 'Bent-over row' }).some(n => /deadlift|hip thrust|back extension|leg curl/i.test(n)));
+let res = P.resolveLifts(gymA, {}, { 'A:1': 'DB bench press' }, M => P.effort(M, gymA.wk));
+assert.equal(res[1].n, 'DB bench press');
+assert.equal(res[1].base, 'Bench press');
+assert.equal(res[1].r, '6-8', 'keeps the slot rep range');
+res = P.resolveLifts(gymA, { lifts: { 'Bench press': [{ kg: '50', reps: '8' }] } }, { 'A:1': 'DB bench press' }, null);
+assert.equal(res[1].n, 'Bench press', 'a day keeps what was logged on it');
+res = P.resolveLifts(gymA, { lifts: { 'Machine chest press': [{ kg: '40', reps: '8' }] } }, {}, null);
+assert.equal(res[1].n, 'Machine chest press', 'a logged alternative shows on its day');
+assert.equal(P.resolveLifts(P.planOf('2026-12-23'), {}, { 'B:3': 'Hack squat' }, M => P.effort(M, 1))[3].inc, 'easy', 'the light leg day stays light');
+
+// ---- A friend's plan ----
+const fs = await import('node:fs');
+const sam = P.engineFor('sam', JSON.parse(fs.readFileSync(new URL('../public/plans/example.json', import.meta.url))));
+assert.equal(sam.challenge, false);
+assert.equal(sam.planOf('2026-12-27').title, 'Not started yet');
+const push = sam.planOf('2026-12-28');
+assert.equal(push.title, 'Push');
+assert.equal(push.lifts[0].target, '3 x 5-8');
+assert.equal(push.lifts[2].target, '2 x 12-15');
+assert.match(push.lifts[0].eff.aim, /^1-2 reps in reserve/);
+assert.match(push.lifts[2].eff.aim, /^0-1 reps in reserve/, 'isolation goes one closer');
+assert.ok(push.items.some(i => i.name === 'Core'));
+assert.match(sam.planOf('2026-12-30').lifts[0].eff.aim, /^2-3/, 'per-lift reps in reserve');
+assert.equal(sam.planOf('2026-12-31').rest, true);
+assert.equal(sam.foodTarget('2026-12-29', () => ({ food: { kcal: '1000' } })).target, 2900, 'no rollover unless asked');
+const main = P.engineFor('main');
+assert.equal(main.challenge, true);
+assert.equal(main.planOf('2026-12-21').title, 'Gym A');
+console.log('swaps and profiles: all passed');

@@ -1,0 +1,36 @@
+{
+  "name": "Sam",
+  "start": "2026-12-28",
+  "phase": "Push, pull, legs",
+  "kcal": 2900,
+  "protein": 140,
+  "rollover": false,
+  "sets": 3,
+  "rir": "1-2",
+  "warmup": "10 min",
+  "week": ["Push", "Pull", "Legs", "Rest", "Push", "Pull", "Rest"],
+  "sessions": {
+    "Push": {
+      "lifts": [
+        { "n": "Bench press", "r": "5-8" },
+        { "n": "Seated DB shoulder press", "r": "8-10" },
+        { "n": "Cable fly", "r": "12-15", "sets": 2 },
+        { "n": "Lateral raise", "r": "12-15" },
+        { "n": "Rope pushdown", "r": "10-12", "sets": 2 }
+      ],
+      "extras": [{ "name": "Core", "detail": "8 min" }]
+    },
+    "Pull": [
+      { "n": "Lat pulldown", "r": "8-10" },
+      { "n": "Chest-supported T-bar row", "r": "8-10" },
+      { "n": "Face pull", "r": "12-15", "sets": 2 },
+      { "n": "EZ curl", "r": "8-12" }
+    ],
+    "Legs": [
+      { "n": "Hack squat", "r": "6-10", "rir": "2-3" },
+      { "n": "Walking lunge", "r": "10 a leg" },
+      { "n": "Leg extension", "r": "12-15" },
+      { "n": "Seated calf raise", "r": "12-15" }
+    ]
+  }
+}

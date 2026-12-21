@@ -15,7 +15,7 @@ This repo holds code only. Your training and food numbers live in your D1 databa
 
 You need a free Cloudflare account. Nothing here needs an API token, and you never need to paste a key anywhere.
 
-1. **Create the database.** In the Cloudflare dashboard, go to Storage & Databases, then D1, and create a database called `training`. Open it, go to Console, paste in everything from [`schema.sql`](schema.sql) and run it.
+1. **Create the database.** In the Cloudflare dashboard, go to Storage & Databases, then D1, and create a database called `training`. The app creates its own table on first use ([`schema.sql`](schema.sql) shows it for reference).
 2. **Create the site.** Go to Workers & Pages, choose Create, then the Pages tab, and connect your GitHub. Pick this repo. Leave the framework preset as None and the build command empty, and set the build output directory to `public`. Deploy it. Note the address it gives you, something like `training-tracker.pages.dev`.
 3. **Connect the database.** In the Pages project, open Settings, then Bindings, and add a D1 database binding. The variable name must be `DB`, and the database is `training`.
 4. **Lock it to your email.** Open Zero Trust from the dashboard sidebar. If it asks you to pick a team name and plan, choose any name and the Free plan. Then go to Access, Applications, add an application, and choose Self-hosted.
@@ -33,9 +33,22 @@ You need a free Cloudflare account. Nothing here needs an API token, and you nev
 
 The chip in the top corner shows the sync state. "Sync not set up" means steps 1 to 6 aren't finished yet; your data is still saved on that device and uploads once they are.
 
+## Adding a friend
+
+Each person signs in with their own email and only ever sees their own sets and food. The challenge features (points, tiers, erg pieces and the 3,800 rollover) stay on the owner's profile.
+
+1. **Let them in.** In Zero Trust, open the Training application's policy and add their email next to yours.
+2. **Add them to the app.** In the Pages project, under Settings, then Variables and Secrets:
+   - add their email to `ALLOWED_EMAIL`, separated by commas. Keep your own email first, because the first one is the owner.
+   - add or extend `PROFILES` with `their@email.com=nickname`, for example `sam@example.com=sam, alex@example.com=alex`.
+3. **Give them a plan.** Add `public/plans/<nickname>.json`, copying [`public/plans/example.json`](public/plans/example.json). It sets their weekly template, sessions, sets, reps in reserve, and calorie and protein targets. Use a nickname rather than a full name, because the repo is public. Until their file exists, they get the starter plan in `default.json`.
+4. **Redeploy** (Deployments, then Retry deployment) so the new variables take effect. A new plan file goes live on the next push by itself.
+
+Every lift has a dropdown of similar movements. Picking one swaps that exercise from then on, for that person only, and a day keeps whatever was logged on it.
+
 ## Changing the plan
 
-Everything about the plan lives in [`public/plan.js`](public/plan.js): the start date, sets and reps in reserve per week, erg splits, the exercises for each gym day, the points sheet and the food rules. Edit it, push, and Cloudflare redeploys in about a minute.
+The owner's challenge plan lives in [`public/plan.js`](public/plan.js); friends' plans are the JSON files in [`public/plans`](public/plans). In plan.js you'll find the start date, sets and reps in reserve per week, erg splits, the exercises for each gym day, the swap lists, the points sheet and the food rules. Edit, push, and Cloudflare redeploys in about a minute.
 
 ## Tests
 

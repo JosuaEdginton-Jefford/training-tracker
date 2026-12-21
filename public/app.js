@@ -8,15 +8,23 @@
   const CORE = ['mobility', 'stretch', 'core', 'pushups', 'ut2', 'ut1', 'weights', 'weightsHeavy', 'weightsLight'];
 
   // ---- Store: this device keeps everything; the server is the shared copy for phone and laptop ----
-  const LS = 'training-tracker.v1';
-  let db = { days: {}, lastPull: 0 };
-  try { const s = JSON.parse(localStorage.getItem(LS) || 'null'); if (s && s.days) db = s; } catch (e) { /* start empty */ }
+  // Who is signed in, and their plan. Cached so the app opens offline.
+  const ME = 'training-tracker.me', LEGACY = 'training-tracker.v1', DATE = /^\d{4}-\d{2}-\d{2}$/;
+  let me = null;
+  try { me = JSON.parse(localStorage.getItem(ME) || 'null'); } catch (e) { /* none yet */ }
+  let E = P.engineFor(me && me.profile, me && me.plan);
+  const storeKey = email => (email ? LEGACY + ':' + email : LEGACY);
+  const loadStore = key => { try { const s = JSON.parse(localStorage.getItem(key) || 'null'); if (s && s.days) return s; } catch (e) { /* empty */ } return { days: {}, lastPull: 0 }; };
+  let LS = storeKey(me && me.email);
+  let db = loadStore(LS);
+  const dates = () => Object.keys(db.days).filter(k => DATE.test(k));
+  const swaps = () => ((db.days.prefs && db.days.prefs.data) || {}).swaps || {};
   const persist = () => { try { localStorage.setItem(LS, JSON.stringify(db)); } catch (e) { toast('Storage on this device is full'); } };
   const get = k => (db.days[k] && db.days[k].data) || null;
   function edit(k, fn) {
     const r = db.days[k] || (db.days[k] = { data: {}, updatedAt: 0 });
     fn(r.data);
-    if (!r.data.code) r.data.code = P.planOf(k).code;
+    if (!r.data.code && DATE.test(k)) r.data.code = E.planOf(k).code;
     r.updatedAt = Math.max(Date.now(), r.updatedAt + 1);
     r.dirty = true;
     persist();
@@ -84,7 +92,7 @@
       (P.mondayOf(S.date) !== P.mondayOf(P.todayKey()) || (step === 1 && S.date !== P.todayKey()) ? '<button class="back" data-act="today">Back to today</button>' : '');
   }
   function history(name, gym, before) {
-    return Object.keys(db.days).filter(k => k < before && P.planOf(k).gym === gym).sort().reverse()
+    return dates().filter(k => k < before && E.planOf(k).gym === gym).sort().reverse()
       .map(k => ({ key: k, sets: ((get(k) || {}).lifts || {})[name] || [] }))
       .filter(h => h.sets.some(s => s && +s.reps > 0));
   }
@@ -95,20 +103,21 @@
   const shownRows = (k, L, sets) => Math.max(L.sets, sets.length, S.rows[k + '|' + L.n] || 0);
 
   function viewToday() {
-    const k = S.date, p = P.planOf(k), d = get(k) || {};
+    const k = S.date, p = E.planOf(k), d = get(k) || {};
     let h = head(`${dateSub(k)}<h1>${esc(p.title)}</h1><div class="sub">${p.week ? 'Week ' + p.week + ' · ' + esc(p.phase) : ''}${p.note ? ' · ' + esc(p.note) : ''}</div>`);
     const ticks = p.items.map(it => {
       const on = P.done(it.id, d, p), auto = P.autoDone(it.id, d, p);
       return `<button class="tick${on ? ' on' : ''}" data-act="tick" data-id="${it.id}"${auto ? ' data-auto="1"' : ''} aria-pressed="${on}"><span class="box">${on ? '✓' : ''}</span><span class="nm">${esc(it.name)}</span><span class="dt">${esc(it.detail)}</span></button>`;
     }).join('');
-    h += card('Checklist', ticks || `<p class="muted">${p.rest ? 'Rest day: log nothing and eat well.' : 'Nothing planned. Add anything you did under Other activity.'}</p>`, `<span class="pts" id="daypts">${pts(P.linePts(P.dayLines(d, p)))} pts</span>`);
+    h += card('Checklist', ticks || `<p class="muted">${p.rest ? 'Rest day: log nothing and eat well.' : 'Nothing planned. Add anything you did under Other activity.'}</p>`, E.challenge ? `<span class="pts" id="daypts">${pts(P.linePts(P.dayLines(d, p)))} pts</span>` : '');
 
     const lifts = d.lifts || {};
-    for (const L of p.lifts) {
-      const sets = lifts[L.n] || [], sg = P.suggest(L, p.wk, history(L.n, p.gym, k));
-      h += `<section class="card"><div class="row"><h3>${esc(L.n)}</h3><span class="tgt">${esc(L.target)}</span></div>` +
+    for (const L of P.resolveLifts(p, d, swaps(), M => E.effortFor(M, p.wk))) {
+      const sets = lifts[L.n] || [], sg = P.suggest(L, p.wk, history(L.n, p.gym, k)), alts = P.altsFor({ n: L.base, g: L.g });
+      const swap = alts.length > 1 ? `<select class="swap" data-f="swap" data-slot="${esc(L.slot)}" data-base="${esc(L.base)}" data-cur="${esc(L.n)}" aria-label="Swap ${esc(L.n)} for a similar exercise">${alts.map(a => `<option${a === L.n ? ' selected' : ''}>${esc(a)}</option>`).join('')}</select>` : '';
+      h += `<section class="card"><div class="row"><h3>${esc(L.n)}</h3><span class="tgt">${esc(L.target)}</span></div>${swap}` +
         `<p class="eff">${esc(L.eff.aim)}${L.eff.why ? `<span> · ${esc(L.eff.why)}</span>` : ''}</p>` +
-        `<p class="hint">${L.note ? esc(L.note) + '<br>' : ''}${sg.last ? 'Last time (' + esc(sg.when) + '): ' + esc(sg.last) + '<br>' : ''}<b>Aim: ${esc(sg.aim)}</b></p>` +
+        `<p class="hint">${L.note ? esc(L.note) + '<br>' : ''}${sg.last ? 'Last time (' + esc(sg.when) + '): ' + esc(sg.last) + '<br>' : ''}<b>${sg.last ? 'Aim' : 'First time'}: ${esc(sg.aim)}</b></p>` +
         Array.from({ length: shownRows(k, L, sets) }, (_, i) => setRow(L.n, i, sets[i] || {})).join('') +
         `<button class="add" data-act="addset" data-name="${esc(L.n)}">+ Set</button></section>`;
     }
@@ -120,6 +129,7 @@
         `<input inputmode="numeric" data-f="rate" data-erg="${i}" value="${esc(v.rate || '')}" placeholder="Rate" aria-label="${esc(e.label)} rate"></div></section>`;
     });
 
+    if (E.challenge) {
     const ex = (d.extras || []).map((x, i) => {
       const def = P.POINTS[x.type] || ['Unknown', 0];
       return def[2]
@@ -130,48 +140,63 @@
       .map(([t, v]) => `<option value="${t}">${esc(v[0])}, ${v[1]} pts${v[2] ? ' per ' + esc(v[2].replace('x ', '')) : ''}</option>`).join('');
     const gymAs = p.gym ? `<label class="fld"><span>Gym counts as</span><select data-f="weightsType" aria-label="How the gym session is scored">${['weights', 'weightsHeavy', 'weightsLight'].map(t => `<option value="${t}"${(d.weightsType || 'weights') === t ? ' selected' : ''}>${esc(P.POINTS[t][0])}, ${P.POINTS[t][1]}</option>`).join('')}</select></label>` : '';
     h += card('Other activity', gymAs + ex + `<select data-f="addex" aria-label="Add an activity"><option value="">+ Add an activity</option>${opts}</select>`);
+    }
 
-    const ft = P.foodTarget(k, get), f = d.food || {};
-    h += `<button class="card foodlink" data-act="tab" data-tab="food"><span>Food</span><span><b>${num(+f.kcal || 0)}</b> of ${num(ft.target)} kcal · <b>${num(+f.protein || 0)}</b> of 130 g protein</span></button>`;
+    const ft = E.foodTarget(k, get), f = d.food || {};
+    const kcalBit = ft.target ? `<b>${num(+f.kcal || 0)}</b> of ${num(ft.target)} kcal` : `<b>${num(+f.kcal || 0)}</b> kcal`;
+    const protBit = E.protein ? ` · <b>${num(+f.protein || 0)}</b> of ${num(E.protein)} g protein` : '';
+    h += `<button class="card foodlink" data-act="tab" data-tab="food"><span>Food</span><span>${kcalBit}${protBit}</span></button>`;
     h += card('Notes', `<textarea data-f="notes" placeholder="How it felt, niggles, swaps" aria-label="Notes">${esc(d.notes || '')}</textarea>`);
     return h;
   }
 
-  const foodLine = (ft, f) => { const e = +f.kcal || 0; if (!e) return 'Nothing logged yet'; const left = ft.target - e; return left > 0 ? num(left) + ' kcal to go' : 'Target hit' + (left < 0 ? ', ' + num(-left) + ' over' : ''); };
+  const foodLine = (ft, f) => { const e = +f.kcal || 0; if (!e) return 'Nothing logged yet'; if (!ft.target) return num(e) + ' kcal logged'; const left = ft.target - e; return left > 0 ? num(left) + ' kcal to go' : 'Target hit' + (left < 0 ? ', ' + num(-left) + ' over' : ''); };
   function foodHint(ft, f) {
     const bits = [];
     if (ft.fixed) bits.push('Counts as exactly 3,800, whatever you eat.');
     else if (ft.owed > 0) bits.push('Includes ' + num(ft.owed) + ' kcal carried over from earlier this week' + (ft.capped === 'high' ? ', capped at 4,600.' : '.'));
     else if (ft.owed < 0) bits.push(num(-ft.owed) + ' kcal surplus taken off' + (ft.capped === 'low' ? ', with a floor of 3,000.' : '.'));
     const p = +f.protein || 0;
-    bits.push(p >= P.PROTEIN ? 'Protein done.' : num(P.PROTEIN - p) + ' g protein to go.');
+    if (E.protein) bits.push(p >= E.protein ? 'Protein done.' : num(E.protein - p) + ' g protein to go.');
     return bits.join(' ');
   }
   function weekOwed(mon) {
     let owed = 0;
-    for (let i = 0; i < 7; i++) { const kk = P.addDays(mon, i); if (P.foodTarget(kk, get).fixed) continue; const e = +(((get(kk) || {}).food || {}).kcal) || 0; if (e > 0) owed += P.KCAL - e; }
+    for (let i = 0; i < 7; i++) { const kk = P.addDays(mon, i); if (E.foodTarget(kk, get).fixed) continue; const e = +(((get(kk) || {}).food || {}).kcal) || 0; if (e > 0) owed += E.kcal - e; }
     return owed > 0 ? num(owed) + ' kcal behind for the week so far.' : owed < 0 ? num(-owed) + ' kcal ahead for the week so far.' : 'On target for the week so far.';
   }
   function viewFood() {
-    const k = S.date, f = (get(k) || {}).food || {}, ft = P.foodTarget(k, get);
-    let h = head(`${dateSub(k)}<h1>Food</h1><div class="sub" id="foodtarget">${num(ft.target)} kcal · 130 g protein</div>`);
+    const k = S.date, f = (get(k) || {}).food || {}, ft = E.foodTarget(k, get);
+    let h = head(`${dateSub(k)}<h1>Food</h1><div class="sub" id="foodtarget">${[ft.target ? num(ft.target) + ' kcal' : '', E.protein ? num(E.protein) + ' g protein' : ''].filter(Boolean).join(' · ') || 'Log what you ate'}</div>`);
     const field = (n, label, unit) => `<label class="fld"><span>${label}</span><input inputmode="numeric" data-food="${n}" value="${esc(f[n] || '')}" placeholder="${unit}" aria-label="${label} for ${esc(P.fmt(k, { weekday: 'long' }))}"></label>`;
     h += card('Logged', field('kcal', 'Calories', 'kcal') + field('protein', 'Protein', 'g') + field('carbs', 'Carbs', 'g') + field('fat', 'Fat', 'g') +
       `<p class="big" id="foodbig">${esc(foodLine(ft, f))}</p><p class="hint" id="foodhint">${esc(foodHint(ft, f))}</p>`);
     const mon = P.mondayOf(k);
     let rows = '';
     for (let i = 0; i < 7; i++) {
-      const kk = P.addDays(mon, i), ff = (get(kk) || {}).food || {}, t = P.foodTarget(kk, get), cur = kk === k;
+      const kk = P.addDays(mon, i), ff = (get(kk) || {}).food || {}, t = E.foodTarget(kk, get), cur = kk === k;
       rows += `<tr data-act="pick" data-d="${kk}"${cur ? ' class="cur"' : ''}><td>${esc(P.fmt(kk, { weekday: 'short', day: 'numeric' }))}</td><td>${num(t.target)}</td>` +
         `<td${cur ? ' id="fk"' : ''}>${ff.kcal ? num(ff.kcal) : '–'}</td><td${cur ? ' id="fp"' : ''}>${ff.protein ? num(ff.protein) + ' g' : '–'}</td></tr>`;
     }
     h += card('This week', `<table class="tbl"><thead><tr><th>Day</th><th>Target</th><th>Eaten</th><th>Protein</th></tr></thead><tbody>${rows}</tbody></table>` +
-      `<p class="hint" id="foodweek">${esc(weekOwed(mon))}</p><p class="hint">Misses and surpluses roll into the next day, between 3,000 and 4,600. Days you don't log count as on target. Christmas Day and Boxing Day count as 3,800. The balance resets every Monday.</p>`);
+      (E.rollover && E.kcal ? `<p class="hint" id="foodweek">${esc(weekOwed(mon))}</p>` : '') +
+      (E.challenge ? `<p class="hint">Misses and surpluses roll into the next day, between 3,000 and 4,600. Days you don't log count as on target. Christmas Day and Boxing Day count as 3,800. The balance resets every Monday.</p>`
+        : E.rollover && E.kcal ? `<p class="hint">Misses and surpluses roll into the next day within the week. Days you don't log count as on target. The balance resets every Monday.</p>` : ''));
     return h;
   }
 
+  function viewWeekPlain() {
+    const mon = P.mondayOf(S.date), keys = Array.from({ length: 7 }, (_, i) => P.addDays(mon, i));
+    const rows = keys.map(k => ({ k, p: E.planOf(k), d: get(k) || {} }));
+    const planned = rows.filter(r => r.p.gym).length, done = rows.filter(r => r.p.gym && P.done('weights', r.d, r.p)).length;
+    let h = head(`<div class="sub">${esc(P.fmt(mon, { day: 'numeric', month: 'short' }))} to ${esc(P.fmt(keys[6], { day: 'numeric', month: 'short' }))}</div><h1>This week</h1><div class="sub">${esc(E.planOf(mon).phase || '')}</div>`, 7, 'week');
+    h += card('Sessions', `<p class="big">${done} of ${planned} done</p>`);
+    h += card('Days', rows.map(r => `<button class="dayrow" data-act="go" data-d="${r.k}"><span>${esc(P.fmt(r.k, { weekday: 'short', day: 'numeric' }))} · ${esc(r.p.title)}</span><span class="pts">${r.p.gym ? (P.done('weights', r.d, r.p) ? '✓ done' : '') : ''}</span></button>`).join(''));
+    return h;
+  }
   function viewWeek() {
-    const mon = P.mondayOf(S.date), keys = Array.from({ length: 7 }, (_, i) => P.addDays(mon, i)), p0 = P.planOf(mon);
+    if (!E.challenge) return viewWeekPlain();
+    const mon = P.mondayOf(S.date), keys = Array.from({ length: 7 }, (_, i) => P.addDays(mon, i)), p0 = E.planOf(mon);
     const W = P.weekSummary(keys, get, P.todayKey()), rep = !!(get(mon) || {}).weekRep;
     const total = W.raw * W.mult * (rep ? 1.1 : 1) + W.rest;
     let h = head(`<div class="sub">${esc(P.fmt(mon, { day: 'numeric', month: 'short' }))} to ${esc(P.fmt(keys[6], { day: 'numeric', month: 'short' }))}</div><h1>${p0.week ? 'Week ' + p0.week : 'Before the plan'}</h1><div class="sub">${esc(p0.phase)}</div>`, 7, 'week');
@@ -181,7 +206,7 @@
     h += card('Points', `<p class="big">${pts(total)} pts</p><p class="hint">${pts(W.raw)} banked × ${W.mult} (${esc(W.tier)})${rep ? ' × 1.1 repetition' : ''}${W.rest ? ' + 2 rest day' : ''}</p>` +
       `<p class="hint">For the x1.5 this week:</p><div class="need">${need}</div><p class="hint">${esc(restLine)}</p>` +
       `<label class="toggle"><input type="checkbox" data-f="weekRep"${rep ? ' checked' : ''}> Same routine as last week (x1.1, if the organiser agrees)</label>`);
-    h += card('Days', W.days.map(x => { const q = P.planOf(x.key); return `<button class="dayrow" data-act="go" data-d="${x.key}"><span>${esc(P.fmt(x.key, { weekday: 'short', day: 'numeric' }))} · ${esc(q.title)}${q.note ? `<span class="s">${esc(q.note)}</span>` : ''}</span><span class="pts">${pts(x.pts)}</span></button>`; }).join(''));
+    h += card('Days', W.days.map(x => { const q = E.planOf(x.key); return `<button class="dayrow" data-act="go" data-d="${x.key}"><span>${esc(P.fmt(x.key, { weekday: 'short', day: 'numeric' }))} · ${esc(q.title)}${q.note ? `<span class="s">${esc(q.note)}</span>` : ''}</span><span class="pts">${pts(x.pts)}</span></button>`; }).join(''));
     return h;
   }
 
@@ -202,11 +227,11 @@
     error: 'The last sync failed. Everything is still saved on this device.',
   };
   function viewHistory() {
-    const keys = Object.keys(db.days).filter(k => has(get(k))).sort().reverse();
+    const keys = dates().filter(k => has(get(k))).sort().reverse();
     let h = `<header class="top"><span></span><div><h1>History</h1><div class="sub">${keys.length} day${keys.length === 1 ? '' : 's'} logged</div></div><span></span></header>`;
     h += card('Your data', `<button class="btn" data-act="csv" data-kind="sets">Download sets for Excel</button><button class="btn ghost" data-act="csv" data-kind="food">Download food for Excel</button>` +
       `<button class="btn ghost" data-act="import">Import the old set log's CSV</button><p class="hint" id="synchint">${esc(SYNC_HINT[state])}</p><button class="btn ghost" data-act="sync">Sync now</button>`);
-    h += card('Days', keys.length ? keys.map(k => { const d = get(k), q = P.planOf(k); return `<button class="dayrow" data-act="go" data-d="${k}"><span>${esc(P.fmt(k, { weekday: 'short', day: 'numeric', month: 'short' }))} · ${esc(q.title)}<span class="s">${esc(summary(d))}</span></span><span class="pts">${pts(P.linePts(P.dayLines(d, q)))}</span></button>`; }).join('') : '<p class="muted">Nothing logged yet.</p>');
+    h += card('Days', keys.length ? keys.map(k => { const d = get(k), q = E.planOf(k); return `<button class="dayrow" data-act="go" data-d="${k}"><span>${esc(P.fmt(k, { weekday: 'short', day: 'numeric', month: 'short' }))} · ${esc(q.title)}<span class="s">${esc(summary(d))}</span></span><span class="pts">${E.challenge ? pts(P.linePts(P.dayLines(d, q))) : ''}</span></button>`; }).join('') : '<p class="muted">Nothing logged yet.</p>');
     return h;
   }
 
@@ -219,7 +244,7 @@
   // Light updates while typing, so the field you are in keeps its focus
   function refresh() {
     if (S.tab !== 'today') return;
-    const k = S.date, p = P.planOf(k), d = get(k) || {}, el = $('#daypts');
+    const k = S.date, p = E.planOf(k), d = get(k) || {}, el = $('#daypts');
     if (el) el.textContent = pts(P.linePts(P.dayLines(d, p))) + ' pts';
     document.querySelectorAll('.tick').forEach(b => {
       const on = P.done(b.dataset.id, d, p), auto = P.autoDone(b.dataset.id, d, p);
@@ -229,7 +254,7 @@
   }
   function refreshFood() {
     if (S.tab !== 'food') return;
-    const k = S.date, f = (get(k) || {}).food || {}, ft = P.foodTarget(k, get), set = (id, v) => { const el = $('#' + id); if (el) el.textContent = v; };
+    const k = S.date, f = (get(k) || {}).food || {}, ft = E.foodTarget(k, get), set = (id, v) => { const el = $('#' + id); if (el) el.textContent = v; };
     set('foodbig', foodLine(ft, f)); set('foodhint', foodHint(ft, f)); set('foodweek', weekOwed(P.mondayOf(k)));
     set('fk', f.kcal ? num(f.kcal) : '–'); set('fp', f.protein ? num(f.protein) + ' g' : '–');
   }
@@ -238,9 +263,9 @@
   const cell = v => { v = String(v ?? ''); if (/^[=+@]/.test(v)) v = "'" + v; return /[",\r\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
   function csv(kind) {
     const out = kind === 'food' ? [['Date', 'Calories', 'Protein g', 'Carbs g', 'Fat g', 'Target']] : [['Date', 'Session', 'Exercise', 'Set', 'Kg', 'Reps', 'Split', 'Rate', 'Notes']];
-    for (const k of Object.keys(db.days).sort()) {
-      const d = get(k) || {}, q = P.planOf(k);
-      if (kind === 'food') { const f = d.food || {}; if (f.kcal || f.protein || f.carbs || f.fat) out.push([k, f.kcal || '', f.protein || '', f.carbs || '', f.fat || '', P.foodTarget(k, get).target]); continue; }
+    for (const k of dates().sort()) {
+      const d = get(k) || {}, q = E.planOf(k);
+      if (kind === 'food') { const f = d.food || {}; if (f.kcal || f.protein || f.carbs || f.fat) out.push([k, f.kcal || '', f.protein || '', f.carbs || '', f.fat || '', E.foodTarget(k, get).target]); continue; }
       const n0 = out.length, add = r => out.push([k, q.title, ...r, out.length === n0 ? d.notes || '' : '']);
       for (const [ex, sets] of Object.entries(d.lifts || {})) (sets || []).forEach((s, i) => { if (s && (s.kg || s.reps)) add([ex, i + 1, s.kg || '', s.reps || '', '', '']); });
       (d.erg || []).forEach((e, j) => { if (e && (e.split || e.rate)) add([(q.erg[j] || {}).label || 'Erg piece ' + (j + 1), j + 1, '', '', e.split || '', e.rate || '']); });
@@ -317,7 +342,7 @@
       refresh();
     }
     else if (a === 'addset') {
-      const name = b.dataset.name, L = P.planOf(k).lifts.find(x => x.n === name);
+      const p = E.planOf(k), name = b.dataset.name, L = P.resolveLifts(p, get(k) || {}, swaps(), M => E.effortFor(M, p.wk)).find(x => x.n === name);
       if (!L) return;
       const n = shownRows(k, L, ((get(k) || {}).lifts || {})[name] || []);
       S.rows[k + '|' + name] = n + 1;
@@ -363,6 +388,13 @@
   document.addEventListener('change', e => {
     const t = e.target, k = S.date;
     if (t.dataset.f === 'addex' && t.value) { const type = t.value; edit(k, d => { (d.extras = d.extras || []).push({ type, count: P.POINTS[type][2] ? '' : 1 }); }); render(); }
+    else if (t.dataset.f === 'swap') {
+      const slot = t.dataset.slot, base = t.dataset.base, cur = t.dataset.cur, v = t.value;
+      const loggedToday = (((get(k) || {}).lifts || {})[cur] || []).some(x => x && (x.kg || x.reps));
+      edit('prefs', d => { d.swaps = d.swaps || {}; if (v === base) delete d.swaps[slot]; else d.swaps[slot] = v; });
+      render();
+      toast(loggedToday ? 'Swapped from your next session. Today keeps the sets you logged.' : 'Swapped to ' + v + ' from now on');
+    }
     else if (t.dataset.f === 'weightsType') { edit(k, d => { d.weightsType = t.value; }); refresh(); }
     else if (t.dataset.f === 'weekRep') { edit(P.mondayOf(S.date), d => { d.weekRep = t.checked; }); render(); }
     else if (t.dataset.f === 'jump' && /^\d{4}-\d{2}-\d{2}$/.test(t.value)) { S.date = t.value; t.blur(); render(true); }
@@ -377,8 +409,32 @@
   window.addEventListener('online', () => sync());
   setInterval(() => { if (document.visibilityState === 'visible' && state !== 'setup' && state !== 'signin') sync(); }, 60000);
 
+  async function loadMe() {
+    let info;
+    try { info = await call('me'); } catch (e) { return; } // offline or not set up: keep what's cached
+    let plan = null;
+    if (info.profile && info.profile !== 'main') {
+      try { const r = await fetch('/plans/' + info.profile + '.json', { cache: 'no-store', redirect: 'manual' }); if (r.ok) plan = await r.json(); } catch (e) { /* offline */ }
+      if (!plan) plan = me && me.profile === info.profile && me.plan ? me.plan : { week: [], sessions: {} };
+    }
+    const next = { email: info.email, profile: info.profile || 'main', plan };
+    const changed = JSON.stringify(next) !== JSON.stringify(me);
+    const target = storeKey(next.email);
+    if (LS !== target) {
+      // The first time on this device, your existing data moves into your own store
+      if (!localStorage.getItem(target) && LS === LEGACY && next.profile === 'main') { LS = target; persist(); localStorage.removeItem(LEGACY); }
+      else { LS = target; db = loadStore(LS); }
+    }
+    me = next;
+    try { localStorage.setItem(ME, JSON.stringify(me)); } catch (e) { /* full */ }
+    E = P.engineFor(me.profile, me.plan);
+    if (me.plan && me.plan.name) { const b = $('.brand'); if (b) b.textContent = me.plan.name; }
+    if (changed) safeRender();
+  }
+
   show('local');
+  if (me && me.plan && me.plan.name) $('.brand').textContent = me.plan.name;
   render();
-  sync();
+  loadMe().then(sync);
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
 })();

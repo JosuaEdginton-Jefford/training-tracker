@@ -64,7 +64,7 @@
     const items = [], lifts = [], erg = [], add = (id, name, detail) => items.push({ id, name, detail });
     if (gym) {
       add('mobility', 'Mobility', '15 min warm-up');
-      GYM[gym].forEach(L => { const sets = Math.min(SETS[wk], L.max || 9); lifts.push({ ...L, sets, target: sets + ' x ' + L.r, eff: effort(L, wk) }); });
+      GYM[gym].forEach((L, j) => { const sets = Math.min(SETS[wk], L.max || 9); lifts.push({ ...L, slot: gym + ':' + j, sets, target: sets + ' x ' + L.r, eff: effort(L, wk) }); });
       add('weights', 'Gym ' + gym, lifts.length + ' lifts');
     }
     if (code === 'UT2' || code === 'B+UT2') {
@@ -87,7 +87,7 @@
   const range = r => { const m = String(r).match(/(\d+)(?:-(\d+))?/); return m ? [+m[1], +(m[2] || m[1])] : [0, 0]; };
   function suggest(L, wk, history) {
     const prev = history.find(h => (h.sets || []).some(s => +s.reps > 0));
-    if (!prev) return { last: '', when: '', aim: L.start ? 'Start at ' + L.start : 'First time: find a weight that leaves ' + (L.eff ? L.eff.aim.split(' ·')[0] : 'a few reps in reserve') };
+    if (!prev) return { last: '', when: '', aim: L.start ? 'Start at ' + L.start : 'find a weight that leaves ' + (L.eff ? L.eff.aim.split(' ·')[0] : 'a few reps in reserve') };
     const sets = prev.sets.filter(s => +s.reps > 0);
     const last = sets.map(s => (s.kg ? s.kg + ' x ' : 'BW x ') + s.reps).join(', ');
     const when = fmt(prev.key, { weekday: 'short', day: 'numeric', month: 'short' });
@@ -164,6 +164,85 @@
     return { target: Math.max(LOW, Math.min(HIGH, raw)), owed, capped: raw > HIGH ? 'high' : raw < LOW ? 'low' : '' };
   }
 
-  const Plan = { DAY, ROLL, START, POINTS, TIERS, KCAL, PROTEIN, dayNum, keyOf, addDays, todayKey, weekday, mondayOf, fmt, planOf, effort, suggest, autoDone, done, dayLines, linePts, weekSummary, foodTarget, range };
+
+  // ---- Similar movements, for the swap dropdown. No deadlifts, hip thrusts, back extensions or leg curls. ----
+  const ALTS = {
+    squat: [['Hack squat', 'lower'], ['Leg press', 'lower'], ['Pendulum squat', 'lower'], ['Smith machine squat', 'lower'], ['Goblet squat', 'lower'], ['Belt squat', 'lower']],
+    single: [['Split squat', 'lower'], ['Reverse lunge', 'lower'], ['Walking lunge', 'lower'], ['Step-up', 'lower'], ['Single-leg leg press', 'lower']],
+    hpress: [['Bench press', 'upper'], ['DB bench press', 'upper'], ['Machine chest press', 'upper'], ['Smith machine bench press', 'upper'], ['Weighted push-ups', 'bw']],
+    ipress: [['Incline press', 'upper'], ['Incline barbell press', 'upper'], ['Incline machine press', 'upper'], ['Smith machine incline press', 'upper']],
+    vpress: [['Overhead press', 'upper'], ['Seated DB shoulder press', 'upper'], ['Machine shoulder press', 'upper'], ['Landmine press', 'upper'], ['Standing barbell press', 'upper']],
+    hpull: [['Bent-over row', 'upper'], ['1-arm cable row', 'upper'], ['Chest-supported T-bar row', 'upper'], ['Seated cable row', 'upper'], ['Machine row', 'upper'], ['Seal row', 'upper'], ['1-arm DB row', 'upper'], ['Meadows row', 'upper']],
+    vpull: [['Pull-ups', 'bw'], ['Chin-ups', 'bw'], ['Lat pulldown', 'upper'], ['Assisted pull-ups', 'bw'], ['1-arm cable pulldown', 'upper']],
+    lateral: [['Lateral raise', 'iso'], ['Cable lateral raise', 'iso'], ['Machine lateral raise', 'iso'], ['Lean-away DB lateral raise', 'iso']],
+    calf: [['Calf raise', 'iso'], ['Seated calf raise', 'iso'], ['Leg press calf raise', 'iso'], ['Smith machine calf raise', 'iso']],
+    arms: [['Curl, pushdown', 'iso'], ['DB curl, overhead extension', 'iso'], ['Cable curl, skull crusher', 'iso'], ['Hammer curl, dip machine', 'iso'], ['Preacher curl, rope pushdown', 'iso']],
+    quadiso: [['Leg extension', 'iso'], ['Sissy squat', 'iso']],
+    chestiso: [['Pec deck', 'iso'], ['Cable fly', 'iso'], ['DB fly', 'iso']],
+    rear: [['Rear delt fly', 'iso'], ['Face pull', 'iso'], ['Reverse pec deck', 'iso']],
+    bicep: [['EZ curl', 'iso'], ['Hammer curl', 'iso'], ['Incline DB curl', 'iso'], ['Preacher curl', 'iso'], ['Cable curl', 'iso']],
+    tricep: [['Rope pushdown', 'iso'], ['Overhead triceps extension', 'iso'], ['Skull crusher', 'iso'], ['Dip machine', 'iso']],
+  };
+  const lc = s => String(s || '').toLowerCase();
+  const groupOf = name => Object.keys(ALTS).find(g => ALTS[g].some(([n]) => lc(n) === lc(name))) || null;
+  const altsFor = (L) => { const g = L.g || groupOf(L.n); return g && ALTS[g] ? ALTS[g].map(([n]) => n) : []; };
+  const incOf = name => { const g = groupOf(name), hit = g && ALTS[g].find(([n]) => lc(n) === lc(name)); return hit ? hit[1] : 'upper'; };
+
+  // Which exercise fills a slot on a day: what was logged there, else your chosen swap, else the plan's
+  function resolveLifts(plan, data, swaps, effortFn) {
+    const logged = Object.keys((data && data.lifts) || {});
+    const taken = new Set(plan.lifts.map(L => lc(L.n)));
+    return plan.lifts.map(L => {
+      const group = altsFor(L).map(lc);
+      const fromLog = logged.find(n => lc(n) === lc(L.n)) || logged.find(n => group.includes(lc(n)) && !taken.has(lc(n)));
+      const name = fromLog || (swaps && swaps[L.slot]) || L.n;
+      if (lc(name) === lc(L.n)) return { ...L, base: L.n };
+      const M = { ...L, base: L.n, n: name, inc: L.inc === 'easy' ? 'easy' : incOf(name), isNew: false, start: '', note: '' };
+      M.eff = effortFn ? effortFn(M) : L.eff;
+      return M;
+    });
+  }
+
+  // ---- A plain programme for a friend: a weekly template from a JSON file in /plans ----
+  function genericEngine(cfg) {
+    const week = cfg.week || [], sets = +cfg.sets || 3;
+    const rr = String(cfg.rir || '2-3').split('-').map(Number), R = [rr[0], Number.isFinite(rr[1]) ? rr[1] : rr[0]];
+    const kcal = +cfg.kcal || 0, protein = +cfg.protein || 0;
+    const effortG = L => {
+      let [a, b] = L.rir ? String(L.rir).split('-').map(Number).concat([]) : R; if (!Number.isFinite(b)) b = a;
+      let why = '';
+      if (L.inc === 'iso' && !L.rir) { a = Math.max(a - 1, 0); b = Math.max(b - 1, 1); why = 'small muscle, safe to push closer'; }
+      const span = (x, y) => (x === y ? String(x) : x + '-' + y);
+      return { aim: span(a, b) + ' reps in reserve · RPE ' + span(10 - b, 10 - a), why };
+    };
+    function planOfG(key) {
+      const started = !cfg.start || key >= cfg.start;
+      const code = started ? week[weekday(key)] || 'Rest' : '-';
+      const sess = (cfg.sessions || {})[code];
+      const list = sess ? (Array.isArray(sess) ? sess : sess.lifts || []) : [];
+      const lifts = list.map((L, j) => { const s = +L.sets || sets, M = { ...L, inc: L.inc || incOf(L.n), slot: code + ':' + j, sets: s, target: s + ' x ' + L.r }; M.eff = effortG(M); return M; });
+      const items = [];
+      if (sess) { if (cfg.warmup !== false) items.push({ id: 'mobility', name: 'Warm-up', detail: cfg.warmup || '10 min' }); items.push({ id: 'weights', name: code, detail: lifts.length + ' lifts' }); }
+      for (const x of (sess && !Array.isArray(sess) && sess.extras) || []) items.push({ id: x.id || lc(x.name).replace(/[^a-z0-9]+/g, '-'), name: x.name, detail: x.detail || '' });
+      return { key, code, gym: sess ? code : null, week: 0, wk: -1, phase: cfg.phase || '', title: sess ? code : started ? 'Rest day' : 'Not started yet', rest: !sess, note: '', items, lifts, erg: [] };
+    }
+    function foodTargetG(key, get) {
+      if (!kcal) return { target: 0, owed: 0 };
+      if (!cfg.rollover) return { target: kcal, owed: 0 };
+      let owed = 0;
+      for (let k = mondayOf(key); k < key; k = addDays(k, 1)) { const e = +(((get(k) || {}).food || {}).kcal) || 0; if (e > 0) owed += kcal - e; }
+      const lo = +cfg.kcalMin || kcal - 800, hi = +cfg.kcalMax || kcal + 800;
+      return { target: Math.max(lo, Math.min(hi, kcal + owed)), owed, capped: kcal + owed > hi ? 'high' : kcal + owed < lo ? 'low' : '' };
+    }
+    return { id: cfg.id || 'friend', name: cfg.name || '', challenge: false, kcal, protein, rollover: !!cfg.rollover, planOf: planOfG, foodTarget: foodTargetG, effortFor: effortG };
+  }
+  // Your own engine: the Christmas challenge block above
+  const mainEngine = { id: 'main', name: '', challenge: true, kcal: KCAL, protein: PROTEIN, rollover: true, planOf, foodTarget, effortFor: null };
+  function engineFor(profile, cfg) {
+    if (profile && profile !== 'main' && cfg) return genericEngine({ ...cfg, id: profile });
+    return { ...mainEngine, effortFor: (L, wk) => effort(L, Math.max(0, wk || 0)) };
+  }
+
+  const Plan = { ALTS, groupOf, altsFor, incOf, resolveLifts, genericEngine, engineFor, DAY, ROLL, START, POINTS, TIERS, KCAL, PROTEIN, dayNum, keyOf, addDays, todayKey, weekday, mondayOf, fmt, planOf, effort, suggest, autoDone, done, dayLines, linePts, weekSummary, foodTarget, range };
   if (typeof module === 'object' && module.exports) module.exports = Plan; else root.Plan = Plan;
 })(typeof self !== 'undefined' ? self : this);

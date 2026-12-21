@@ -1,0 +1,24 @@
+{
+  "name": "Training",
+  "phase": "Starter plan until your own is set up",
+  "kcal": 0,
+  "protein": 0,
+  "sets": 3,
+  "rir": "2-3",
+  "warmup": "10 min",
+  "week": ["Full body A", "Rest", "Full body B", "Rest", "Full body A", "Rest", "Rest"],
+  "sessions": {
+    "Full body A": [
+      { "n": "Leg press", "r": "8-12" },
+      { "n": "Bench press", "r": "6-10" },
+      { "n": "Seated cable row", "r": "8-12" },
+      { "n": "Lateral raise", "r": "12-15", "sets": 2 }
+    ],
+    "Full body B": [
+      { "n": "Split squat", "r": "8-10 a leg" },
+      { "n": "Overhead press", "r": "6-10" },
+      { "n": "Lat pulldown", "r": "8-12" },
+      { "n": "EZ curl", "r": "10-12", "sets": 2 }
+    ]
+  }
+}
