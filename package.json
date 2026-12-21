@@ -1,0 +1,5 @@
+{
+  "name": "training-tracker",
+  "private": true,
+  "scripts": { "test": "node tests/test.mjs && node tests/api.test.mjs" }
+}

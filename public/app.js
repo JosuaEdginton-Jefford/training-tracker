@@ -1,0 +1,381 @@
+(() => {
+  'use strict';
+  const P = window.Plan;
+  const $ = s => document.querySelector(s);
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const num = n => Number(n).toLocaleString('en-GB', { maximumFractionDigits: 1 });
+  const pts = n => (Math.round(n * 100) / 100).toLocaleString('en-GB', { maximumFractionDigits: 2 });
+  const CORE = ['mobility', 'stretch', 'core', 'pushups', 'ut2', 'ut1', 'weights', 'weightsHeavy', 'weightsLight'];
+
+  // ---- Store: this device keeps everything; the server is the shared copy for phone and laptop ----
+  const LS = 'training-tracker.v1';
+  let db = { days: {}, lastPull: 0 };
+  try { const s = JSON.parse(localStorage.getItem(LS) || 'null'); if (s && s.days) db = s; } catch (e) { /* start empty */ }
+  const persist = () => { try { localStorage.setItem(LS, JSON.stringify(db)); } catch (e) { toast('Storage on this device is full'); } };
+  const get = k => (db.days[k] && db.days[k].data) || null;
+  function edit(k, fn) {
+    const r = db.days[k] || (db.days[k] = { data: {}, updatedAt: 0 });
+    fn(r.data);
+    if (!r.data.code) r.data.code = P.planOf(k).code;
+    r.updatedAt = Math.max(Date.now(), r.updatedAt + 1);
+    r.dirty = true;
+    persist();
+    queueSync();
+  }
+
+  // ---- Sync with the Cloudflare API ----
+  const LABEL = { idle: 'Synced', saving: 'Saving…', local: 'Saved here', offline: 'Offline, saved here', signin: 'Sign in to sync', setup: 'Sync not set up', error: 'Sync failed, saved here' };
+  let state = 'local', timer = 0, running = false, again = false;
+  function show(s) { state = s; const b = $('#sync'); if (b) { b.textContent = LABEL[s]; b.dataset.s = s; } }
+  function queueSync(ms = 800) { if (state === 'idle') show('saving'); clearTimeout(timer); timer = setTimeout(sync, ms); }
+  async function call(path, opts = {}) {
+    let r;
+    try { r = await fetch('/api/' + path, { ...opts, headers: { 'content-type': 'application/json' }, redirect: 'manual', cache: 'no-store', credentials: 'same-origin' }); }
+    catch (e) { throw { code: 'offline' }; }
+    if (r.type === 'opaqueredirect' || r.status === 401 || r.status === 403) throw { code: 'signin' };
+    if (r.status === 503 || r.status === 404) throw { code: 'setup' };
+    if (!r.ok || !(r.headers.get('content-type') || '').includes('json')) throw { code: 'error' };
+    return r.json();
+  }
+  async function sync() {
+    if (running) { again = true; return; }
+    running = true;
+    let changed = false;
+    try {
+      for (const k of Object.keys(db.days)) {
+        const r = db.days[k];
+        if (!r.dirty) continue;
+        const sent = r.updatedAt;
+        const back = await call('days/' + k, { method: 'PUT', body: JSON.stringify({ data: r.data, updatedAt: sent }) });
+        const cur = db.days[k];
+        if (back.updatedAt > cur.updatedAt) { db.days[k] = { data: back.data, updatedAt: back.updatedAt }; changed = true; }
+        else if (cur.updatedAt === sent) cur.dirty = false;
+      }
+      const res = await call('days?since=' + Math.max(0, (db.lastPull || 0) - 5000));
+      for (const d of res.days || []) {
+        const cur = db.days[d.date];
+        if (!cur || (!cur.dirty && d.updatedAt > cur.updatedAt)) { db.days[d.date] = { data: d.data, updatedAt: d.updatedAt }; changed = true; }
+        db.lastPull = Math.max(db.lastPull || 0, d.serverTs || 0);
+      }
+      persist();
+      show('idle');
+    } catch (e) {
+      persist();
+      show(e && LABEL[e.code] ? e.code : 'error');
+    }
+    running = false;
+    if (changed) safeRender();
+    if (again) { again = false; queueSync(300); }
+  }
+
+  // ---- Rendering ----
+  const S = { tab: 'today', date: P.todayKey(), today: P.todayKey(), rows: {} };
+  let pending = false;
+  const typing = () => { const a = document.activeElement; return !!a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName); };
+  function safeRender() { if (typing()) pending = true; else render(); }
+  document.addEventListener('focusout', () => setTimeout(() => { if (pending && !typing()) { pending = false; render(); } }, 60));
+
+  const card = (title, body, right = '') => `<section class="card">${title ? `<h2><span>${esc(title)}</span>${right}</h2>` : ''}${body}</section>`;
+  const dateLine = k => P.fmt(k, { weekday: 'long', day: 'numeric', month: 'short' }) + (k === P.todayKey() ? ' · today' : '');
+  function head(inner, step = 1, what = 'day') {
+    return `<header class="top"><button class="nav" data-act="move" data-n="${-step}" aria-label="Previous ${what}">‹</button><div>${inner}</div><button class="nav" data-act="move" data-n="${step}" aria-label="Next ${what}">›</button></header>` +
+      (P.mondayOf(S.date) !== P.mondayOf(P.todayKey()) || (step === 1 && S.date !== P.todayKey()) ? '<button class="back" data-act="today">Back to today</button>' : '');
+  }
+  function history(name, gym, before) {
+    return Object.keys(db.days).filter(k => k < before && P.planOf(k).gym === gym).sort().reverse()
+      .map(k => ({ key: k, sets: ((get(k) || {}).lifts || {})[name] || [] }))
+      .filter(h => h.sets.some(s => s && +s.reps > 0));
+  }
+  const setRow = (name, i, s) => `<div class="set"><span class="n">${i + 1}</span>` +
+    `<input inputmode="decimal" data-f="kg" data-name="${esc(name)}" data-i="${i}" value="${esc(s.kg || '')}" placeholder="kg" aria-label="${esc(name)} set ${i + 1} weight">` +
+    `<span class="x">×</span><input inputmode="numeric" data-f="reps" data-name="${esc(name)}" data-i="${i}" value="${esc(s.reps || '')}" placeholder="reps" aria-label="${esc(name)} set ${i + 1} reps">` +
+    `<button class="del" data-act="delset" data-name="${esc(name)}" data-i="${i}" aria-label="Clear ${esc(name)} set ${i + 1}">✕</button></div>`;
+  const shownRows = (k, L, sets) => Math.max(L.sets, sets.length, S.rows[k + '|' + L.n] || 0);
+
+  function viewToday() {
+    const k = S.date, p = P.planOf(k), d = get(k) || {};
+    let h = head(`<div class="sub">${esc(dateLine(k))}</div><h1>${esc(p.title)}</h1><div class="sub">${p.week ? 'Week ' + p.week + ' · ' + esc(p.phase) : ''}${p.note ? ' · ' + esc(p.note) : ''}</div>`);
+    const ticks = p.items.map(it => {
+      const on = P.done(it.id, d, p), auto = P.autoDone(it.id, d, p);
+      return `<button class="tick${on ? ' on' : ''}" data-act="tick" data-id="${it.id}"${auto ? ' data-auto="1"' : ''} aria-pressed="${on}"><span class="box">${on ? '✓' : ''}</span><span class="nm">${esc(it.name)}</span><span class="dt">${esc(it.detail)}</span></button>`;
+    }).join('');
+    h += card('Checklist', ticks || `<p class="muted">${p.rest ? 'Rest day: log nothing and eat well.' : 'Nothing planned. Add anything you did under Other activity.'}</p>`, `<span class="pts" id="daypts">${pts(P.linePts(P.dayLines(d, p)))} pts</span>`);
+
+    const lifts = d.lifts || {};
+    for (const L of p.lifts) {
+      const sets = lifts[L.n] || [], sg = P.suggest(L, p.wk, history(L.n, p.gym, k));
+      h += `<section class="card"><div class="row"><h3>${esc(L.n)}</h3><span class="tgt">${esc(L.target)}</span></div>` +
+        `<p class="eff">${esc(L.eff.aim)}${L.eff.why ? `<span> · ${esc(L.eff.why)}</span>` : ''}</p>` +
+        `<p class="hint">${L.note ? esc(L.note) + '<br>' : ''}${sg.last ? 'Last time (' + esc(sg.when) + '): ' + esc(sg.last) + '<br>' : ''}<b>Aim: ${esc(sg.aim)}</b></p>` +
+        Array.from({ length: shownRows(k, L, sets) }, (_, i) => setRow(L.n, i, sets[i] || {})).join('') +
+        `<button class="add" data-act="addset" data-name="${esc(L.n)}">+ Set</button></section>`;
+    }
+    const erg = d.erg || [];
+    p.erg.forEach((e, i) => {
+      const v = erg[i] || {};
+      h += `<section class="card"><h3>${esc(e.label)}</h3><p class="hint">${esc(e.target)}</p><p class="eff">${esc(e.eff.aim)}<span> · ${esc(e.eff.why)}</span></p>` +
+        `<div class="set erg"><input data-f="split" data-erg="${i}" value="${esc(v.split || '')}" placeholder="Split, e.g. 2:25.0" autocomplete="off" aria-label="${esc(e.label)} average split">` +
+        `<input inputmode="numeric" data-f="rate" data-erg="${i}" value="${esc(v.rate || '')}" placeholder="Rate" aria-label="${esc(e.label)} rate"></div></section>`;
+    });
+
+    const ex = (d.extras || []).map((x, i) => {
+      const def = P.POINTS[x.type] || ['Unknown', 0];
+      return def[2]
+        ? `<div class="exrow"><span class="nm">${esc(def[0])}</span><input inputmode="decimal" data-ex="${i}" value="${esc(x.count)}" placeholder="0" aria-label="${esc(def[0])} amount"><span class="unit">${esc(def[2])}</span><button class="del" data-act="delex" data-i="${i}" aria-label="Remove ${esc(def[0])}">✕</button></div>`
+        : `<div class="exrow single"><span class="nm">${esc(def[0])}, ${def[1]} pts</span><button class="del" data-act="delex" data-i="${i}" aria-label="Remove ${esc(def[0])}">✕</button></div>`;
+    }).join('');
+    const opts = Object.entries(P.POINTS).filter(([t]) => !CORE.includes(t))
+      .map(([t, v]) => `<option value="${t}">${esc(v[0])}, ${v[1]} pts${v[2] ? ' per ' + esc(v[2].replace('x ', '')) : ''}</option>`).join('');
+    const gymAs = p.gym ? `<label class="fld"><span>Gym counts as</span><select data-f="weightsType" aria-label="How the gym session is scored">${['weights', 'weightsHeavy', 'weightsLight'].map(t => `<option value="${t}"${(d.weightsType || 'weights') === t ? ' selected' : ''}>${esc(P.POINTS[t][0])}, ${P.POINTS[t][1]}</option>`).join('')}</select></label>` : '';
+    h += card('Other activity', gymAs + ex + `<select data-f="addex" aria-label="Add an activity"><option value="">+ Add an activity</option>${opts}</select>`);
+
+    const ft = P.foodTarget(k, get), f = d.food || {};
+    h += `<button class="card foodlink" data-act="tab" data-tab="food"><span>Food</span><span><b>${num(+f.kcal || 0)}</b> of ${num(ft.target)} kcal · <b>${num(+f.protein || 0)}</b> of 130 g protein</span></button>`;
+    h += card('Notes', `<textarea data-f="notes" placeholder="How it felt, niggles, swaps" aria-label="Notes">${esc(d.notes || '')}</textarea>`);
+    return h;
+  }
+
+  const foodLine = (ft, f) => { const e = +f.kcal || 0; if (!e) return 'Nothing logged yet'; const left = ft.target - e; return left > 0 ? num(left) + ' kcal to go' : 'Target hit' + (left < 0 ? ', ' + num(-left) + ' over' : ''); };
+  function foodHint(ft, f) {
+    const bits = [];
+    if (ft.fixed) bits.push('Counts as exactly 3,800, whatever you eat.');
+    else if (ft.owed > 0) bits.push('Includes ' + num(ft.owed) + ' kcal carried over from earlier this week' + (ft.capped === 'high' ? ', capped at 4,600.' : '.'));
+    else if (ft.owed < 0) bits.push(num(-ft.owed) + ' kcal surplus taken off' + (ft.capped === 'low' ? ', with a floor of 3,000.' : '.'));
+    const p = +f.protein || 0;
+    bits.push(p >= P.PROTEIN ? 'Protein done.' : num(P.PROTEIN - p) + ' g protein to go.');
+    return bits.join(' ');
+  }
+  function weekOwed(mon) {
+    let owed = 0;
+    for (let i = 0; i < 7; i++) { const kk = P.addDays(mon, i); if (P.foodTarget(kk, get).fixed) continue; const e = +(((get(kk) || {}).food || {}).kcal) || 0; if (e > 0) owed += P.KCAL - e; }
+    return owed > 0 ? num(owed) + ' kcal behind for the week so far.' : owed < 0 ? num(-owed) + ' kcal ahead for the week so far.' : 'On target for the week so far.';
+  }
+  function viewFood() {
+    const k = S.date, f = (get(k) || {}).food || {}, ft = P.foodTarget(k, get);
+    let h = head(`<div class="sub">${esc(dateLine(k))}</div><h1>Food</h1><div class="sub" id="foodtarget">${num(ft.target)} kcal · 130 g protein</div>`);
+    const field = (n, label, unit) => `<label class="fld"><span>${label}</span><input inputmode="numeric" data-food="${n}" value="${esc(f[n] || '')}" placeholder="${unit}" aria-label="${label} for ${esc(P.fmt(k, { weekday: 'long' }))}"></label>`;
+    h += card('Logged', field('kcal', 'Calories', 'kcal') + field('protein', 'Protein', 'g') + field('carbs', 'Carbs', 'g') + field('fat', 'Fat', 'g') +
+      `<p class="big" id="foodbig">${esc(foodLine(ft, f))}</p><p class="hint" id="foodhint">${esc(foodHint(ft, f))}</p>`);
+    const mon = P.mondayOf(k);
+    let rows = '';
+    for (let i = 0; i < 7; i++) {
+      const kk = P.addDays(mon, i), ff = (get(kk) || {}).food || {}, t = P.foodTarget(kk, get), cur = kk === k;
+      rows += `<tr data-act="pick" data-d="${kk}"${cur ? ' class="cur"' : ''}><td>${esc(P.fmt(kk, { weekday: 'short', day: 'numeric' }))}</td><td>${num(t.target)}</td>` +
+        `<td${cur ? ' id="fk"' : ''}>${ff.kcal ? num(ff.kcal) : '–'}</td><td${cur ? ' id="fp"' : ''}>${ff.protein ? num(ff.protein) + ' g' : '–'}</td></tr>`;
+    }
+    h += card('This week', `<table class="tbl"><thead><tr><th>Day</th><th>Target</th><th>Eaten</th><th>Protein</th></tr></thead><tbody>${rows}</tbody></table>` +
+      `<p class="hint" id="foodweek">${esc(weekOwed(mon))}</p><p class="hint">Misses and surpluses roll into the next day, between 3,000 and 4,600. Days you don't log count as on target. Christmas Day and Boxing Day count as 3,800. The balance resets every Monday.</p>`);
+    return h;
+  }
+
+  function viewWeek() {
+    const mon = P.mondayOf(S.date), keys = Array.from({ length: 7 }, (_, i) => P.addDays(mon, i)), p0 = P.planOf(mon);
+    const W = P.weekSummary(keys, get, P.todayKey()), rep = !!(get(mon) || {}).weekRep;
+    const total = W.raw * W.mult * (rep ? 1.1 : 1) + W.rest;
+    let h = head(`<div class="sub">${esc(P.fmt(mon, { day: 'numeric', month: 'short' }))} to ${esc(P.fmt(keys[6], { day: 'numeric', month: 'short' }))}</div><h1>${p0.week ? 'Week ' + p0.week : 'Before the plan'}</h1><div class="sub">${esc(p0.phase)}</div>`, 7, 'week');
+    const LBL = { ut1: 'UT1', ut2: 'UT2', stretch: 'Stretching', core: 'Core', weights: 'Weights' };
+    const need = Object.entries(W.need).map(([g, n]) => { const ok = W.count[g] >= n; return `<span>${LBL[g]}</span><span class="${ok ? 'ok' : 'no'}">${W.count[g]} of ${n}${ok ? ' ✓' : ''}</span>`; }).join('');
+    const restLine = W.rest ? 'Rest day bonus banked.' : W.raw >= 10 ? 'Take a full day off to add the 2-point rest bonus.' : 'The rest day bonus needs 10 points first: ' + pts(10 - W.raw) + ' to go.';
+    h += card('Points', `<p class="big">${pts(total)} pts</p><p class="hint">${pts(W.raw)} banked × ${W.mult} (${esc(W.tier)})${rep ? ' × 1.1 repetition' : ''}${W.rest ? ' + 2 rest day' : ''}</p>` +
+      `<p class="hint">For the x1.5 this week:</p><div class="need">${need}</div><p class="hint">${esc(restLine)}</p>` +
+      `<label class="toggle"><input type="checkbox" data-f="weekRep"${rep ? ' checked' : ''}> Same routine as last week (x1.1, if the organiser agrees)</label>`);
+    h += card('Days', W.days.map(x => { const q = P.planOf(x.key); return `<button class="dayrow" data-act="go" data-d="${x.key}"><span>${esc(P.fmt(x.key, { weekday: 'short', day: 'numeric' }))} · ${esc(q.title)}${q.note ? `<span class="s">${esc(q.note)}</span>` : ''}</span><span class="pts">${pts(x.pts)}</span></button>`; }).join(''));
+    return h;
+  }
+
+  const has = d => !!d && !!(Object.keys(d.lifts || {}).length || (d.erg || []).some(e => e && (e.split || e.rate)) || (d.ticks || []).length || (d.extras || []).length || (d.food && (d.food.kcal || d.food.protein)) || d.notes);
+  function summary(d) {
+    const sets = Object.values(d.lifts || {}).reduce((s, a) => s + (a || []).filter(x => x && (x.kg || x.reps)).length, 0);
+    const erg = (d.erg || []).filter(e => e && e.split).map(e => e.split), bits = [];
+    if (sets) bits.push(sets + ' sets');
+    if (erg.length) bits.push('erg ' + erg.join(', '));
+    if (d.food && d.food.kcal) bits.push(num(d.food.kcal) + ' kcal');
+    return bits.join(' · ') || 'Ticks only';
+  }
+  const SYNC_HINT = {
+    idle: 'Synced. Open the same address on your laptop to see everything.', saving: 'Saving…', local: 'Saved on this device.',
+    offline: 'Offline. Everything is saved on this device and syncs when you are back online.',
+    signin: 'Your Cloudflare sign-in has run out. Tap Sync now to sign in again.',
+    setup: 'Sync is not set up yet, so your data stays on this device. The README has the setup steps.',
+    error: 'The last sync failed. Everything is still saved on this device.',
+  };
+  function viewHistory() {
+    const keys = Object.keys(db.days).filter(k => has(get(k))).sort().reverse();
+    let h = `<header class="top"><span></span><div><h1>History</h1><div class="sub">${keys.length} day${keys.length === 1 ? '' : 's'} logged</div></div><span></span></header>`;
+    h += card('Your data', `<button class="btn" data-act="csv" data-kind="sets">Download sets for Excel</button><button class="btn ghost" data-act="csv" data-kind="food">Download food for Excel</button>` +
+      `<button class="btn ghost" data-act="import">Import the old set log's CSV</button><p class="hint" id="synchint">${esc(SYNC_HINT[state])}</p><button class="btn ghost" data-act="sync">Sync now</button>`);
+    h += card('Days', keys.length ? keys.map(k => { const d = get(k), q = P.planOf(k); return `<button class="dayrow" data-act="go" data-d="${k}"><span>${esc(P.fmt(k, { weekday: 'short', day: 'numeric', month: 'short' }))} · ${esc(q.title)}<span class="s">${esc(summary(d))}</span></span><span class="pts">${pts(P.linePts(P.dayLines(d, q)))}</span></button>`; }).join('') : '<p class="muted">Nothing logged yet.</p>');
+    return h;
+  }
+
+  const VIEWS = { today: viewToday, food: viewFood, week: viewWeek, history: viewHistory };
+  function render(top) {
+    $('#main').innerHTML = VIEWS[S.tab]();
+    document.querySelectorAll('.tabs button').forEach(b => { const on = b.dataset.tab === S.tab; b.classList.toggle('on', on); if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
+    if (top) window.scrollTo(0, 0);
+  }
+  // Light updates while typing, so the field you are in keeps its focus
+  function refresh() {
+    if (S.tab !== 'today') return;
+    const k = S.date, p = P.planOf(k), d = get(k) || {}, el = $('#daypts');
+    if (el) el.textContent = pts(P.linePts(P.dayLines(d, p))) + ' pts';
+    document.querySelectorAll('.tick').forEach(b => {
+      const on = P.done(b.dataset.id, d, p), auto = P.autoDone(b.dataset.id, d, p);
+      b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); b.querySelector('.box').textContent = on ? '✓' : '';
+      if (auto) b.dataset.auto = '1'; else delete b.dataset.auto;
+    });
+  }
+  function refreshFood() {
+    if (S.tab !== 'food') return;
+    const k = S.date, f = (get(k) || {}).food || {}, ft = P.foodTarget(k, get), set = (id, v) => { const el = $('#' + id); if (el) el.textContent = v; };
+    set('foodbig', foodLine(ft, f)); set('foodhint', foodHint(ft, f)); set('foodweek', weekOwed(P.mondayOf(k)));
+    set('fk', f.kcal ? num(f.kcal) : '–'); set('fp', f.protein ? num(f.protein) + ' g' : '–');
+  }
+
+  // ---- CSV in and out ----
+  const cell = v => { v = String(v ?? ''); if (/^[=+@]/.test(v)) v = "'" + v; return /[",\r\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
+  function csv(kind) {
+    const out = kind === 'food' ? [['Date', 'Calories', 'Protein g', 'Carbs g', 'Fat g', 'Target']] : [['Date', 'Session', 'Exercise', 'Set', 'Kg', 'Reps', 'Split', 'Rate', 'Notes']];
+    for (const k of Object.keys(db.days).sort()) {
+      const d = get(k) || {}, q = P.planOf(k);
+      if (kind === 'food') { const f = d.food || {}; if (f.kcal || f.protein || f.carbs || f.fat) out.push([k, f.kcal || '', f.protein || '', f.carbs || '', f.fat || '', P.foodTarget(k, get).target]); continue; }
+      const n0 = out.length, add = r => out.push([k, q.title, ...r, out.length === n0 ? d.notes || '' : '']);
+      for (const [ex, sets] of Object.entries(d.lifts || {})) (sets || []).forEach((s, i) => { if (s && (s.kg || s.reps)) add([ex, i + 1, s.kg || '', s.reps || '', '', '']); });
+      (d.erg || []).forEach((e, j) => { if (e && (e.split || e.rate)) add([(q.erg[j] || {}).label || 'Erg piece ' + (j + 1), j + 1, '', '', e.split || '', e.rate || '']); });
+      if (out.length === n0 && d.notes) add(['', '', '', '', '', '']);
+    }
+    const blob = new Blob(['\ufeff' + out.map(r => r.map(cell).join(',')).join('\r\n')], { type: 'text/csv' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = (kind === 'food' ? 'food-log-' : 'set-log-') + P.todayKey() + '.csv';
+    document.body.appendChild(a); a.click();
+    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+  }
+  function parseCSV(t) {
+    const rows = []; let row = [], cur = '', q = false;
+    t = t.replace(/^\ufeff/, '');
+    for (let i = 0; i < t.length; i++) {
+      const c = t[i];
+      if (q) { if (c === '"') { if (t[i + 1] === '"') { cur += '"'; i++; } else q = false; } else cur += c; }
+      else if (c === '"') q = true;
+      else if (c === ',') { row.push(cur); cur = ''; }
+      else if (c === '\n' || c === '\r') { if (c === '\r' && t[i + 1] === '\n') i++; row.push(cur); rows.push(row); row = []; cur = ''; }
+      else cur += c;
+    }
+    if (cur || row.length) { row.push(cur); rows.push(row); }
+    return rows;
+  }
+  function importCSV(text) {
+    const rows = parseCSV(text), head = (rows.shift() || []).map(s => s.trim().toLowerCase()), col = n => head.indexOf(n);
+    const iD = col('date'), iE = col('exercise'), iS = col('set'), iK = col('kg'), iR = col('reps'), iSp = col('split'), iRt = col('rate'), iN = col('notes');
+    if (iD < 0 || iE < 0) { toast("That file isn't a set log CSV"); return; }
+    const un = v => String(v || '').replace(/^'/, '').trim();
+    const byDay = {};
+    for (const r of rows) { const k = un(r[iD]); if (/^\d{4}-\d{2}-\d{2}$/.test(k)) (byDay[k] = byDay[k] || []).push(r); }
+    let n = 0;
+    for (const [k, list] of Object.entries(byDay)) {
+      edit(k, d => {
+        for (const r of list) {
+          const ex = un(r[iE]), i = Math.max(1, parseInt(un(r[iS]), 10) || 1) - 1, split = iSp >= 0 ? un(r[iSp]) : '', rate = iRt >= 0 ? un(r[iRt]) : '', note = iN >= 0 ? un(r[iN]) : '';
+          if (note && !(d.notes || '').includes(note)) d.notes = (d.notes ? d.notes + '\n' : '') + note;
+          if (!ex) continue;
+          if (split || rate || /piece/i.test(ex)) {
+            const E = d.erg = d.erg || []; while (E.length <= i) E.push({});
+            if (!E[i].split && !E[i].rate) { E[i] = { split, rate }; n++; }
+            continue;
+          }
+          const L = d.lifts = d.lifts || {}, arr = L[ex] = L[ex] || []; while (arr.length <= i) arr.push({});
+          if (!arr[i].kg && !arr[i].reps) { arr[i] = { kg: iK >= 0 ? un(r[iK]) : '', reps: iR >= 0 ? un(r[iR]) : '' }; n++; }
+        }
+      });
+    }
+    toast(n ? 'Imported ' + n + ' sets and erg pieces' : 'Nothing new to import');
+    render();
+  }
+
+  // ---- Events ----
+  let tt = 0;
+  function toast(m) {
+    let el = $('.toast');
+    if (!el) { el = document.createElement('div'); el.className = 'toast'; el.setAttribute('role', 'status'); document.body.appendChild(el); }
+    el.textContent = m; clearTimeout(tt); tt = setTimeout(() => el.remove(), 2400);
+  }
+  document.addEventListener('click', e => {
+    const b = e.target.closest('[data-act]');
+    if (!b) return;
+    const a = b.dataset.act, k = S.date;
+    if (a === 'tab') { S.tab = b.dataset.tab; render(true); }
+    else if (a === 'move') { S.date = P.addDays(S.date, +b.dataset.n); render(true); }
+    else if (a === 'today') { S.date = P.todayKey(); render(true); }
+    else if (a === 'go') { S.date = b.dataset.d; S.tab = 'today'; render(true); }
+    else if (a === 'pick') { S.date = b.dataset.d; render(); }
+    else if (a === 'tick') {
+      if (b.dataset.auto) { toast('Ticked from what you logged'); return; }
+      const id = b.dataset.id;
+      edit(k, d => { const t = new Set(d.ticks || []); if (t.has(id)) t.delete(id); else t.add(id); d.ticks = [...t]; });
+      refresh();
+    }
+    else if (a === 'addset') {
+      const name = b.dataset.name, L = P.planOf(k).lifts.find(x => x.n === name);
+      if (!L) return;
+      const n = shownRows(k, L, ((get(k) || {}).lifts || {})[name] || []);
+      S.rows[k + '|' + name] = n + 1;
+      render();
+      const el = document.querySelector(`input[data-f="kg"][data-i="${n}"][data-name="${CSS.escape(name)}"]`);
+      if (el) el.focus();
+    }
+    else if (a === 'delset') {
+      const name = b.dataset.name, i = +b.dataset.i;
+      edit(k, d => { const arr = (d.lifts || {})[name]; if (arr) { arr.splice(i, 1); if (!arr.some(s => s && (s.kg || s.reps))) delete d.lifts[name]; } });
+      const key = k + '|' + name; if (S.rows[key]) S.rows[key]--;
+      render();
+    }
+    else if (a === 'delex') { edit(k, d => { (d.extras || []).splice(+b.dataset.i, 1); }); render(); }
+    else if (a === 'csv') csv(b.dataset.kind);
+    else if (a === 'import') $('#importFile').click();
+    else if (a === 'sync') { if (state === 'signin') location.reload(); else { sync(); if (S.tab === 'history') setTimeout(() => { const el = $('#synchint'); if (el) el.textContent = SYNC_HINT[state]; }, 1500); } }
+  });
+  document.addEventListener('input', e => {
+    const t = e.target, k = S.date, v = t.value;
+    if (t.dataset.f === 'kg' || t.dataset.f === 'reps') {
+      const name = t.dataset.name, i = +t.dataset.i, f = t.dataset.f;
+      edit(k, d => {
+        const L = d.lifts = d.lifts || {}, arr = L[name] = L[name] || [];
+        while (arr.length <= i) arr.push({});
+        arr[i][f] = v.trim();
+        while (arr.length && !arr[arr.length - 1].kg && !arr[arr.length - 1].reps) arr.pop();
+        if (!arr.length) delete L[name];
+      });
+      refresh();
+    } else if (t.dataset.erg != null) {
+      const i = +t.dataset.erg;
+      edit(k, d => { const E = d.erg = d.erg || []; while (E.length <= i) E.push({}); E[i][t.dataset.f] = v.trim(); });
+      refresh();
+    } else if (t.dataset.food) {
+      edit(k, d => { (d.food = d.food || {})[t.dataset.food] = v.replace(/[^\d.]/g, ''); });
+      refreshFood();
+    } else if (t.dataset.ex != null) {
+      edit(k, d => { const x = (d.extras || [])[+t.dataset.ex]; if (x) x.count = v.replace(/[^\d.]/g, ''); });
+      refresh();
+    } else if (t.dataset.f === 'notes') edit(k, d => { d.notes = v; });
+  });
+  document.addEventListener('change', e => {
+    const t = e.target, k = S.date;
+    if (t.dataset.f === 'addex' && t.value) { const type = t.value; edit(k, d => { (d.extras = d.extras || []).push({ type, count: P.POINTS[type][2] ? '' : 1 }); }); render(); }
+    else if (t.dataset.f === 'weightsType') { edit(k, d => { d.weightsType = t.value; }); refresh(); }
+    else if (t.dataset.f === 'weekRep') { edit(P.mondayOf(S.date), d => { d.weekRep = t.checked; }); render(); }
+    else if (t.id === 'importFile' && t.files && t.files[0]) { t.files[0].text().then(importCSV); t.value = ''; }
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState !== 'visible') return;
+    const now = P.todayKey();
+    if (S.today !== now) { if (S.date === S.today) S.date = now; S.today = now; safeRender(); }
+    sync();
+  });
+  window.addEventListener('online', () => sync());
+  setInterval(() => { if (document.visibilityState === 'visible' && state !== 'setup' && state !== 'signin') sync(); }, 60000);
+
+  show('local');
+  render();
+  sync();
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
+})();
