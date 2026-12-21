@@ -18,7 +18,8 @@
   let LS = storeKey(me && me.email);
   let db = loadStore(LS);
   const dates = () => Object.keys(db.days).filter(k => DATE.test(k));
-  const swaps = () => ((db.days.prefs && db.days.prefs.data) || {}).swaps || {};
+  const prefs = () => (db.days.prefs && db.days.prefs.data) || {};
+  const swaps = () => prefs().swaps || {};
   const persist = () => { try { localStorage.setItem(LS, JSON.stringify(db)); } catch (e) { toast('Storage on this device is full'); } };
   const get = k => (db.days[k] && db.days[k].data) || null;
   function edit(k, fn) {
@@ -77,7 +78,7 @@
   }
 
   // ---- Rendering ----
-  const S = { tab: 'today', date: P.todayKey(), today: P.todayKey(), rows: {} };
+  const S = { custom: null, keep: false, tab: 'today', date: P.todayKey(), today: P.todayKey(), rows: {} };
   let pending = false;
   const typing = () => { const a = document.activeElement; return !!a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName); };
   function safeRender() { if (typing()) pending = true; else render(); }
@@ -102,6 +103,46 @@
     `<button class="del" data-act="delset" data-name="${esc(name)}" data-i="${i}" aria-label="Clear ${esc(name)} set ${i + 1}">✕</button></div>`;
   const shownRows = (k, L, sets) => Math.max(L.sets, sets.length, S.rows[k + '|' + L.n] || 0);
 
+  function addedFor(k, p, d, resolved) {
+    const seen = new Set(resolved.map(L => L.n.toLowerCase())), out = [];
+    const push = a => { const n = String(a.n || '').trim(); if (n && !seen.has(n.toLowerCase())) { seen.add(n.toLowerCase()); out.push({ ...a, n }); } };
+    (((prefs().adds || {})[p.code]) || []).filter(a => !a.from || k >= a.from).forEach(a => push({ ...a, rec: true }));
+    (d.added || []).forEach(push);
+    Object.keys(d.lifts || {}).forEach(n => push({ n, kind: 'lift' }));
+    Object.keys(d.cardioLog || {}).forEach(n => push({ n, kind: 'cardio' }));
+    return out;
+  }
+  const anyHistory = (name, before) => dates().filter(k => k < before).sort().reverse()
+    .map(k => ({ key: k, sets: ((get(k) || {}).lifts || {})[name] || [] })).filter(h => h.sets.some(s => s && +s.reps > 0));
+  const addedTag = a => `<button class="del" data-act="unadd" data-n="${esc(a.n)}" data-rec="${a.rec ? 1 : ''}" aria-label="Remove ${esc(a.n)}">✕</button>`;
+  function addedLiftCard(a, d, k, p) {
+    const L = { n: a.n, r: a.r || '8-12', inc: P.incOf(a.n), sets: +a.sets || 3 };
+    L.eff = E.effortFor(L, p.wk);
+    const sets = (d.lifts || {})[a.n] || [], sg = P.suggest(L, p.wk, anyHistory(a.n, k));
+    return `<section class="card"><div class="row"><h3>${esc(a.n)}</h3><span class="tgt">${a.rec ? 'every ' + esc(p.title) : 'added'}</span>${addedTag(a)}</div>` +
+      `<p class="eff">${esc(L.eff.aim)}</p><p class="hint">${sg.last ? 'Last time (' + esc(sg.when) + '): ' + esc(sg.last) + '<br>' : ''}<b>${sg.last ? 'Aim' : 'First time'}: ${esc(sg.aim)}</b></p>` +
+      Array.from({ length: shownRows(k, L, sets) }, (_, i) => setRow(a.n, i, sets[i] || {})).join('') +
+      `<button class="add" data-act="addset" data-name="${esc(a.n)}">+ Set</button></section>`;
+  }
+  function cardioCard(a, d) {
+    const v = (d.cardioLog || {})[a.n] || {}, fields = /erg|row/i.test(a.n) ? [['minutes', 'Minutes', 'decimal'], ['km', 'Distance, km', 'decimal'], ['rate', 'Rate', 'numeric']] : [['minutes', 'Minutes', 'decimal'], ['km', 'Distance, km', 'decimal']];
+    return `<section class="card"><div class="row"><h3>${esc(a.n)}</h3><span class="tgt">${a.rec ? 'every session' : 'added'}</span>${addedTag(a)}</div>` +
+      `<div class="set erg">${fields.map(([f, ph, mode]) => `<input inputmode="${mode}" data-cardio="${esc(a.n)}" data-f="${f}" value="${esc(v[f] || '')}" placeholder="${ph}" aria-label="${esc(a.n)} ${ph}">`).join('')}</div></section>`;
+  }
+  function addPicker(p) {
+    const groups = Object.keys(P.ALTS).map(g => `<optgroup label="${esc(P.GROUP_NAMES[g] || g)}">${P.ALTS[g].map(([n]) => `<option value="lift:${esc(n)}">${esc(n)}</option>`).join('')}</optgroup>`).join('');
+    const cardio = P.CARDIO.map(n => `<option value="cardio:${esc(n)}">${esc(n)}</option>`).join('');
+    const keep = p.items.length ? `<label class="toggle"><input type="checkbox" data-f="addkeep"${S.keep ? ' checked' : ''}> Add it to every ${esc(p.title)} from now on</label>` : '';
+    const custom = S.custom ? `<div class="exrow single"><input data-f="customname" maxlength="60" placeholder="${S.custom === 'cardio' ? 'Session name, e.g. Spin class' : 'Exercise name'}" aria-label="Name of the extra ${S.custom === 'cardio' ? 'session' : 'exercise'}"><button class="add" data-act="addcustom">Add</button></div>` : '';
+    return card('Add something extra', `<select data-f="addpick" aria-label="Add an exercise or session"><option value="">+ Add an exercise or session</option><optgroup label="Cardio and classes">${cardio}<option value="custom:cardio">Something else…</option></optgroup>${groups}<optgroup label="Not on the list"><option value="custom:lift">Another exercise…</option></optgroup></select>${custom}${keep}`);
+  }
+  function addExtra(k, p, a) {
+    if (S.keep && p.items.length) edit('prefs', d => { d.adds = d.adds || {}; const list = d.adds[p.code] = d.adds[p.code] || []; if (!list.some(x => x.n.toLowerCase() === a.n.toLowerCase())) list.push({ ...a, from: k }); });
+    else edit(k, d => { const list = d.added = d.added || []; if (!list.some(x => x.n.toLowerCase() === a.n.toLowerCase())) list.push(a); });
+    toast(S.keep && p.items.length ? 'Added to every ' + p.title + ' from today' : 'Added to this day');
+    S.custom = null; render();
+  }
+
   function viewToday() {
     const k = S.date, p = E.planOf(k), d = get(k) || {};
     let h = head(`${dateSub(k)}<h1>${esc(p.title)}</h1><div class="sub">${p.week ? 'Week ' + p.week + ' · ' + esc(p.phase) : ''}${p.note ? ' · ' + esc(p.note) : ''}</div>`);
@@ -112,7 +153,8 @@
     h += card('Checklist', ticks || `<p class="muted">${p.rest ? 'Rest day: log nothing and eat well.' : 'Nothing planned. Add anything you did under Other activity.'}</p>`, E.challenge ? `<span class="pts" id="daypts">${pts(P.linePts(P.dayLines(d, p)))} pts</span>` : '');
 
     const lifts = d.lifts || {};
-    for (const L of P.resolveLifts(p, d, swaps(), M => E.effortFor(M, p.wk))) {
+    const resolved = P.resolveLifts(p, d, swaps(), M => E.effortFor(M, p.wk));
+    for (const L of resolved) {
       const sets = lifts[L.n] || [], sg = P.suggest(L, p.wk, history(L.n, p.gym, k)), alts = P.altsFor({ n: L.base, g: L.g });
       const swap = alts.length > 1 ? `<select class="swap" data-f="swap" data-slot="${esc(L.slot)}" data-base="${esc(L.base)}" data-cur="${esc(L.n)}" aria-label="Swap ${esc(L.n)} for a similar exercise">${alts.map(a => `<option${a === L.n ? ' selected' : ''}>${esc(a)}</option>`).join('')}</select>` : '';
       h += `<section class="card"><div class="row"><h3>${esc(L.n)}</h3><span class="tgt">${esc(L.target)}</span></div>${swap}` +
@@ -128,6 +170,10 @@
       h += `<section class="card"><h3>${esc(e.label)}</h3><p class="hint">${esc(e.target)}${e.note ? '<br>' + esc(e.note) : ''}</p>${e.eff ? `<p class="eff">${esc(e.eff.aim)}${e.eff.why ? `<span> · ${esc(e.eff.why)}</span>` : ''}</p>` : ''}` +
         `<div class="set erg">${fields.map(f => { const [ph, mode] = FIELD[f] || [f, 'text']; return `<input inputmode="${mode}" data-f="${esc(f)}" data-erg="${i}" value="${esc(v[f] || '')}" placeholder="${esc(ph)}" autocomplete="off" aria-label="${esc(e.label)} ${esc(ph)}">`; }).join('')}</div></section>`;
     });
+
+    // Extras: your standing additions for this session, today's one-offs, and anything else logged on this day
+    for (const a of addedFor(k, p, d, resolved)) h += a.kind === 'cardio' ? cardioCard(a, d) : addedLiftCard(a, d, k, p);
+    h += addPicker(p);
 
     if (E.challenge) {
     const ex = (d.extras || []).map((x, i) => {
@@ -214,12 +260,13 @@
     return h;
   }
 
-  const has = d => !!d && !!(Object.keys(d.lifts || {}).length || (d.erg || []).some(e => e && Object.values(e).some(v => String(v).trim())) || (d.ticks || []).length || (d.extras || []).length || (d.food && (d.food.kcal || d.food.protein)) || d.notes);
+  const has = d => !!d && !!(Object.keys(d.lifts || {}).length || Object.keys(d.cardioLog || {}).length || (d.erg || []).some(e => e && Object.values(e).some(v => String(v).trim())) || (d.ticks || []).length || (d.extras || []).length || (d.food && (d.food.kcal || d.food.protein)) || d.notes);
   function summary(d) {
     const sets = Object.values(d.lifts || {}).reduce((s, a) => s + (a || []).filter(x => x && (x.kg || x.reps)).length, 0);
     const erg = (d.erg || []).filter(e => e && (e.split || e.minutes || e.km)).map(e => e.split || (e.km ? e.km + ' km' : e.minutes + ' min')), bits = [];
     if (sets) bits.push(sets + ' sets');
     if (erg.length) bits.push('erg ' + erg.join(', '));
+    const extra = Object.keys(d.cardioLog || {}); if (extra.length) bits.push(extra.join(', '));
     if (d.food && d.food.kcal) bits.push(num(d.food.kcal) + ' kcal');
     return bits.join(' · ') || 'Ticks only';
   }
@@ -272,6 +319,7 @@
       if (kind === 'food') { const f = d.food || {}; if (f.kcal || f.protein || f.carbs || f.fat) out.push([k, f.kcal || '', f.protein || '', f.carbs || '', f.fat || '', E.foodTarget(k, get).target]); continue; }
       const n0 = out.length, add = r => out.push([k, q.title, ...r, out.length === n0 ? d.notes || '' : '']);
       for (const [ex, sets] of Object.entries(d.lifts || {})) (sets || []).forEach((s, i) => { if (s && (s.kg || s.reps)) add([ex, i + 1, s.kg || '', s.reps || '', '', '']); });
+      for (const [n, c] of Object.entries(d.cardioLog || {})) if (c && Object.values(c).some(v => String(v).trim())) { add([n, 1, '', '', '', c.rate || '']); out[out.length - 1].push(c.minutes || '', c.km || ''); }
       (d.erg || []).forEach((e, j) => { if (e && (e.split || e.rate || e.minutes || e.km)) { add([(q.erg[j] || {}).label || 'Piece ' + (j + 1), j + 1, '', '', e.split || '', e.rate || '']); out[out.length - 1].push(e.minutes || '', e.km || ''); } });
       if (out.length === n0 && d.notes) add(['', '', '', '', '', '']);
     }
@@ -346,7 +394,7 @@
       refresh();
     }
     else if (a === 'addset') {
-      const p = E.planOf(k), name = b.dataset.name, L = P.resolveLifts(p, get(k) || {}, swaps(), M => E.effortFor(M, p.wk)).find(x => x.n === name);
+      const p = E.planOf(k), name = b.dataset.name, L = P.resolveLifts(p, get(k) || {}, swaps(), M => E.effortFor(M, p.wk)).find(x => x.n === name) || (() => { const a = addedFor(k, p, get(k) || {}, []).find(x => x.n === name); return a ? { n: name, sets: +a.sets || 3 } : null; })();
       if (!L) return;
       const n = shownRows(k, L, ((get(k) || {}).lifts || {})[name] || []);
       S.rows[k + '|' + name] = n + 1;
@@ -359,6 +407,19 @@
       edit(k, d => { const arr = (d.lifts || {})[name]; if (arr) { arr.splice(i, 1); if (!arr.some(s => s && (s.kg || s.reps))) delete d.lifts[name]; } });
       const key = k + '|' + name; if (S.rows[key]) S.rows[key]--;
       render();
+    }
+    else if (a === 'unadd') {
+      const n = b.dataset.n, d0 = get(k) || {}, p = E.planOf(k);
+      const logged = ((d0.lifts || {})[n] || []).some(x => x && (x.kg || x.reps)) || Object.values((d0.cardioLog || {})[n] || {}).some(v => String(v).trim());
+      if (logged) { toast('Clear what you logged for ' + n + ' first'); return; }
+      if (b.dataset.rec) edit('prefs', d => { d.adds = d.adds || {}; const list = d.adds[p.code] || []; d.adds[p.code] = list.filter(x => x.n.toLowerCase() !== n.toLowerCase()); });
+      edit(k, d => { d.added = (d.added || []).filter(x => x.n.toLowerCase() !== n.toLowerCase()); if (d.lifts) delete d.lifts[n]; if (d.cardioLog) delete d.cardioLog[n]; });
+      toast(b.dataset.rec ? 'Removed from every ' + p.title : 'Removed'); render();
+    }
+    else if (a === 'addcustom') {
+      const el = $('input[data-f="customname"]'), n = el ? el.value.trim().slice(0, 60) : '';
+      if (!n) { toast('Type a name first'); return; }
+      addExtra(k, E.planOf(k), { n, kind: S.custom === 'cardio' ? 'cardio' : 'lift' });
     }
     else if (a === 'delex') { edit(k, d => { (d.extras || []).splice(+b.dataset.i, 1); }); render(); }
     else if (a === 'csv') csv(b.dataset.kind);
@@ -384,6 +445,9 @@
     } else if (t.dataset.food) {
       edit(k, d => { (d.food = d.food || {})[t.dataset.food] = v.replace(/[^\d.]/g, ''); });
       refreshFood();
+    } else if (t.dataset.cardio != null) {
+      const n = t.dataset.cardio;
+      edit(k, d => { const C = d.cardioLog = d.cardioLog || {}; (C[n] = C[n] || {})[t.dataset.f] = v.trim(); });
     } else if (t.dataset.ex != null) {
       edit(k, d => { const x = (d.extras || [])[+t.dataset.ex]; if (x) x.count = v.replace(/[^\d.]/g, ''); });
       refresh();
@@ -392,6 +456,12 @@
   document.addEventListener('change', e => {
     const t = e.target, k = S.date;
     if (t.dataset.f === 'addex' && t.value) { const type = t.value; edit(k, d => { (d.extras = d.extras || []).push({ type, count: P.POINTS[type][2] ? '' : 1 }); }); render(); }
+    else if (t.dataset.f === 'addkeep') { S.keep = t.checked; }
+    else if (t.dataset.f === 'addpick' && t.value) {
+      const [kind, ...rest] = t.value.split(':'), n = rest.join(':');
+      if (kind === 'custom') { S.custom = n; render(); const el = $('input[data-f="customname"]'); if (el) el.focus(); }
+      else addExtra(k, E.planOf(k), { n, kind });
+    }
     else if (t.dataset.f === 'swap') {
       const slot = t.dataset.slot, base = t.dataset.base, cur = t.dataset.cur, v = t.value;
       const loggedToday = (((get(k) || {}).lifts || {})[cur] || []).some(x => x && (x.kg || x.reps));

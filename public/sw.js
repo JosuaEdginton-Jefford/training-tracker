@@ -1,5 +1,5 @@
 // Keeps the app usable at the gym with no signal. The API is never cached.
-const CACHE = 'training-v4';
+const CACHE = 'training-v5';
 const SHELL = ['/', '/index.html', '/app.js', '/plan.js', '/styles.css', '/manifest.webmanifest', '/icons/icon-192.png', '/icons/icon-512.png', '/icons/apple-touch-icon.png'];
 
 self.addEventListener('install', e => {

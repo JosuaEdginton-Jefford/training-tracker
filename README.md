@@ -44,6 +44,8 @@ Each person signs in with their own email and only ever sees their own sets and 
 3. **Give them a plan.** Add `public/plans/<nickname>.json`, copying [`public/plans/example.json`](public/plans/example.json). It sets their weekly template, sessions, sets, reps in reserve, and calorie and protein targets. Use a nickname rather than a full name, because the repo is public. Until their file exists, they get the starter plan in `default.json`.
 4. **Redeploy** (Deployments, then Retry deployment) so the new variables take effect. A new plan file goes live on the next push by itself.
 
+Anyone can add to their own plan without touching code: **Add something extra** at the bottom of each day adds an exercise from the list, a cardio session or class, or anything typed in. It can be for that day only, or ticked to repeat on every session of that kind from then on. The ✕ on an added card removes it.
+
 Every lift has a dropdown of similar movements. Picking one swaps that exercise from then on, for that person only, and a day keeps whatever was logged on it.
 
 ## Changing the plan

@@ -189,6 +189,8 @@
     ham: [['Lying leg curl', 'iso'], ['Seated leg curl', 'iso'], ['Nordic curl', 'bw']],
     abductor: [['Hip abduction machine', 'iso'], ['Cable hip abduction', 'iso'], ['Banded side walk', 'bw']],
   };
+  const GROUP_NAMES = { squat: 'Squats and leg press', single: 'Lunges and split squats', hpress: 'Chest press', ipress: 'Incline press', vpress: 'Shoulder press', hpull: 'Rows', vpull: 'Pull-ups and pulldowns', lateral: 'Lateral raises', calf: 'Calves', arms: 'Arm pairs', quadiso: 'Quads', chestiso: 'Chest flys', rear: 'Rear delts', bicep: 'Biceps', tricep: 'Triceps', hinge: 'Hinges', glute: 'Glutes', kickback: 'Glute kickbacks', abductor: 'Hip abduction', ham: 'Hamstrings' };
+  const CARDIO = ['Erg', 'Run', 'Run-walk', 'Walk', 'Bike', 'Swim', 'Pilates', 'Yoga', 'Core', 'Class'];
   const lc = s => String(s || '').toLowerCase();
   const groupOf = name => Object.keys(ALTS).find(g => ALTS[g].some(([n]) => lc(n) === lc(name))) || null;
   const altsFor = (L) => { const g = L.g || groupOf(L.n); return g && ALTS[g] ? ALTS[g].map(([n]) => n) : []; };
@@ -253,6 +255,6 @@
     return { ...mainEngine, effortFor: (L, wk) => effort(L, Math.max(0, wk || 0)) };
   }
 
-  const Plan = { ALTS, groupOf, altsFor, incOf, resolveLifts, genericEngine, engineFor, DAY, ROLL, START, POINTS, TIERS, KCAL, PROTEIN, dayNum, keyOf, addDays, todayKey, weekday, mondayOf, fmt, planOf, effort, suggest, autoDone, done, dayLines, linePts, weekSummary, foodTarget, range };
+  const Plan = { GROUP_NAMES, CARDIO, ALTS, groupOf, altsFor, incOf, resolveLifts, genericEngine, engineFor, DAY, ROLL, START, POINTS, TIERS, KCAL, PROTEIN, dayNum, keyOf, addDays, todayKey, weekday, mondayOf, fmt, planOf, effort, suggest, autoDone, done, dayLines, linePts, weekSummary, foodTarget, range };
   if (typeof module === 'object' && module.exports) module.exports = Plan; else root.Plan = Plan;
 })(typeof self !== 'undefined' ? self : this);
