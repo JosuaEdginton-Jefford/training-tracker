@@ -77,6 +77,8 @@
 
   const card = (title, body, right = '') => `<section class="card">${title ? `<h2><span>${esc(title)}</span>${right}</h2>` : ''}${body}</section>`;
   const dateLine = k => P.fmt(k, { weekday: 'long', day: 'numeric', month: 'short' }) + (k === P.todayKey() ? ' · today' : '');
+  // Tapping the date opens the phone's date picker, to jump back and fill in a missed day
+  const dateSub = k => `<label class="when"><span class="sub">${esc(dateLine(k))} ▾</span><input type="date" data-f="jump" value="${k}" max="${P.addDays(P.todayKey(), 7)}" aria-label="Pick a date to view or fill in"></label>`;
   function head(inner, step = 1, what = 'day') {
     return `<header class="top"><button class="nav" data-act="move" data-n="${-step}" aria-label="Previous ${what}">‹</button><div>${inner}</div><button class="nav" data-act="move" data-n="${step}" aria-label="Next ${what}">›</button></header>` +
       (P.mondayOf(S.date) !== P.mondayOf(P.todayKey()) || (step === 1 && S.date !== P.todayKey()) ? '<button class="back" data-act="today">Back to today</button>' : '');
@@ -94,7 +96,7 @@
 
   function viewToday() {
     const k = S.date, p = P.planOf(k), d = get(k) || {};
-    let h = head(`<div class="sub">${esc(dateLine(k))}</div><h1>${esc(p.title)}</h1><div class="sub">${p.week ? 'Week ' + p.week + ' · ' + esc(p.phase) : ''}${p.note ? ' · ' + esc(p.note) : ''}</div>`);
+    let h = head(`${dateSub(k)}<h1>${esc(p.title)}</h1><div class="sub">${p.week ? 'Week ' + p.week + ' · ' + esc(p.phase) : ''}${p.note ? ' · ' + esc(p.note) : ''}</div>`);
     const ticks = p.items.map(it => {
       const on = P.done(it.id, d, p), auto = P.autoDone(it.id, d, p);
       return `<button class="tick${on ? ' on' : ''}" data-act="tick" data-id="${it.id}"${auto ? ' data-auto="1"' : ''} aria-pressed="${on}"><span class="box">${on ? '✓' : ''}</span><span class="nm">${esc(it.name)}</span><span class="dt">${esc(it.detail)}</span></button>`;
@@ -152,7 +154,7 @@
   }
   function viewFood() {
     const k = S.date, f = (get(k) || {}).food || {}, ft = P.foodTarget(k, get);
-    let h = head(`<div class="sub">${esc(dateLine(k))}</div><h1>Food</h1><div class="sub" id="foodtarget">${num(ft.target)} kcal · 130 g protein</div>`);
+    let h = head(`${dateSub(k)}<h1>Food</h1><div class="sub" id="foodtarget">${num(ft.target)} kcal · 130 g protein</div>`);
     const field = (n, label, unit) => `<label class="fld"><span>${label}</span><input inputmode="numeric" data-food="${n}" value="${esc(f[n] || '')}" placeholder="${unit}" aria-label="${label} for ${esc(P.fmt(k, { weekday: 'long' }))}"></label>`;
     h += card('Logged', field('kcal', 'Calories', 'kcal') + field('protein', 'Protein', 'g') + field('carbs', 'Carbs', 'g') + field('fat', 'Fat', 'g') +
       `<p class="big" id="foodbig">${esc(foodLine(ft, f))}</p><p class="hint" id="foodhint">${esc(foodHint(ft, f))}</p>`);
@@ -363,6 +365,7 @@
     if (t.dataset.f === 'addex' && t.value) { const type = t.value; edit(k, d => { (d.extras = d.extras || []).push({ type, count: P.POINTS[type][2] ? '' : 1 }); }); render(); }
     else if (t.dataset.f === 'weightsType') { edit(k, d => { d.weightsType = t.value; }); refresh(); }
     else if (t.dataset.f === 'weekRep') { edit(P.mondayOf(S.date), d => { d.weekRep = t.checked; }); render(); }
+    else if (t.dataset.f === 'jump' && /^\d{4}-\d{2}-\d{2}$/.test(t.value)) { S.date = t.value; t.blur(); render(true); }
     else if (t.id === 'importFile' && t.files && t.files[0]) { t.files[0].text().then(importCSV); t.value = ''; }
   });
   document.addEventListener('visibilitychange', () => {

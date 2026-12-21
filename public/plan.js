@@ -1,7 +1,7 @@
 // The training plan, the points sheet and the food rules. No DOM here, so tests can load it in Node.
 (function (root) {
   'use strict';
-  const DAY = 86400000, ROLL = 5 * 3600000; // a late session counts for the day it started, until 5 am
+  const DAY = 86400000, ROLL = 0; // the day changes at midnight; raise this (in ms) to count late sessions for the day before
   const pad = n => String(n).padStart(2, '0');
   const dayNum = key => Date.UTC(+key.slice(0, 4), +key.slice(5, 7) - 1, +key.slice(8, 10)) / DAY;
   const keyOf = n => new Date(n * DAY).toISOString().slice(0, 10);

@@ -19,7 +19,8 @@ assert.equal(p('2026-12-25').rest, true);
 assert.equal(p('2026-12-16').gym, 'B', 'week 1 Wednesday was Gym B plus UT2');
 assert.deepEqual(p('2026-12-27').items.map(i => i.id), ['ut2', 'stretch', 'core', 'pushups']);
 assert.equal(P.mondayOf('2026-12-27'), '2026-12-21');
-assert.equal(P.todayKey(new Date(2026, 11, 21, 3, 0).getTime()), '2026-12-20', 'before 5 am counts as the day before');
+assert.equal(P.todayKey(new Date(2026, 11, 21, 0, 5).getTime()), '2026-12-21', 'the day changes at midnight');
+assert.equal(P.todayKey(new Date(2026, 11, 20, 23, 55).getTime()), '2026-12-20');
 assert.equal(P.todayKey(new Date(2026, 11, 21, 6, 0).getTime()), '2026-12-21');
 
 // ---- Suggestions ----
