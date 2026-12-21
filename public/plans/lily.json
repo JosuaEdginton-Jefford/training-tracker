@@ -1,45 +1,140 @@
 {
   "name": "Lily",
   "phase": "Strength, Pilates and erg",
-  "kcalRange": [1700, 2000],
-  "proteinRange": [65, 75],
+  "kcalRange": [
+    1700,
+    2000
+  ],
+  "proteinRange": [
+    65,
+    75
+  ],
   "sets": 3,
   "rir": "2-3",
   "warmup": "10 min",
-  "week": ["Back, shoulders, arms", "Pilates and erg", "Run", "Erg", "Erg", "Legs", "Rest"],
+  "week": [
+    "Back, shoulders, arms",
+    "Pilates and erg",
+    "Run-walk",
+    "Erg",
+    "Erg",
+    "Legs",
+    "Rest"
+  ],
   "sessions": {
     "Back, shoulders, arms": [
-      { "n": "Lat pulldown", "r": "8-12" },
-      { "n": "Seated cable row", "r": "8-12" },
-      { "n": "Seated DB shoulder press", "r": "8-10" },
-      { "n": "Lateral raise", "r": "12-15" },
-      { "n": "Face pull", "r": "12-15", "sets": 2 },
-      { "n": "EZ curl", "r": "10-12", "sets": 2 },
-      { "n": "Rope pushdown", "r": "10-12", "sets": 2 }
+      {
+        "n": "Lat pulldown",
+        "r": "8-12"
+      },
+      {
+        "n": "Seated cable row",
+        "r": "8-12"
+      },
+      {
+        "n": "Seated DB shoulder press",
+        "r": "8-10"
+      },
+      {
+        "n": "Lateral raise",
+        "r": "12-15"
+      },
+      {
+        "n": "Face pull",
+        "r": "12-15",
+        "sets": 2
+      },
+      {
+        "n": "EZ curl",
+        "r": "10-12",
+        "sets": 2
+      },
+      {
+        "n": "Rope pushdown",
+        "r": "10-12",
+        "sets": 2
+      }
     ],
     "Pilates and erg": {
-      "extras": [{ "name": "Core and leg Pilates", "detail": "30-45 min", "main": true }],
+      "extras": [
+        {
+          "name": "Core and leg Pilates",
+          "detail": "30-45 min",
+          "main": true
+        }
+      ],
       "cardio": [
-        { "label": "Erg, easy", "target": "20-30 min, rate about 18-20", "note": "No monitor: count strokes for 15 seconds and times by 4 to get the rate.", "fields": ["minutes", "rate"], "rpe": "3-4", "why": "easy, you could hold a full conversation" }
-      ]
-    },
-    "Run": {
-      "cardio": [
-        { "label": "Run", "target": "20-30 min at an easy pace", "fields": ["minutes", "km"], "rpe": "4-5", "why": "you can talk in short sentences" }
+        {
+          "label": "Erg, easy",
+          "target": "20-30 min, rate about 18-20",
+          "note": "No monitor: count strokes for 15 seconds and times by 4 to get the rate.",
+          "fields": [
+            "minutes",
+            "rate"
+          ],
+          "rpe": "3-4",
+          "why": "easy, you could hold a full conversation"
+        }
       ]
     },
     "Erg": {
       "cardio": [
-        { "label": "Erg, steady", "target": "30 min, rate about 20-22", "note": "No monitor: count strokes for 15 seconds and times by 4 to get the rate.", "fields": ["minutes", "rate"], "rpe": "5", "why": "steady, you can talk in short sentences" }
+        {
+          "label": "Erg, steady",
+          "target": "30 min, rate about 20-22",
+          "note": "No monitor: count strokes for 15 seconds and times by 4 to get the rate.",
+          "fields": [
+            "minutes",
+            "rate"
+          ],
+          "rpe": "5",
+          "why": "steady, you can talk in short sentences"
+        }
       ]
     },
     "Legs": [
-      { "n": "Leg press", "r": "8-12" },
-      { "n": "Romanian deadlift", "r": "8-10" },
-      { "n": "Hip thrust", "r": "8-12" },
-      { "n": "Walking lunge", "r": "10 a leg", "sets": 2 },
-      { "n": "Lying leg curl", "r": "10-12", "sets": 2 },
-      { "n": "Calf raise", "r": "12-15", "sets": 2 }
-    ]
+      {
+        "n": "Leg press",
+        "r": "8-12"
+      },
+      {
+        "n": "Romanian deadlift",
+        "r": "8-10"
+      },
+      {
+        "n": "Hip thrust",
+        "r": "8-12"
+      },
+      {
+        "n": "Walking lunge",
+        "r": "10 a leg",
+        "sets": 2
+      },
+      {
+        "n": "Lying leg curl",
+        "r": "10-12",
+        "sets": 2
+      },
+      {
+        "n": "Calf raise",
+        "r": "12-15",
+        "sets": 2
+      }
+    ],
+    "Run-walk": {
+      "cardio": [
+        {
+          "label": "Run-walk",
+          "target": "5 min brisk walk, then 8 rounds of 30 s easy jog and 90 s walk (about 20 min)",
+          "note": "Jog slowly enough to breathe through it. When all 8 rounds feel fine, add 15 s of jogging and take 15 s off the walk.",
+          "fields": [
+            "rounds",
+            "minutes"
+          ],
+          "rpe": "5",
+          "why": "you should be able to say a few words while jogging"
+        }
+      ]
+    }
   }
 }

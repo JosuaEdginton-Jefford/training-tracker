@@ -122,7 +122,7 @@
         `<button class="add" data-act="addset" data-name="${esc(L.n)}">+ Set</button></section>`;
     }
     const erg = d.erg || [];
-    const FIELD = { split: ['Split, e.g. 2:25.0', 'text'], rate: ['Rate', 'numeric'], minutes: ['Minutes', 'decimal'], km: ['Distance, km', 'decimal'], metres: ['Metres', 'numeric'] };
+    const FIELD = { split: ['Split, e.g. 2:25.0', 'text'], rate: ['Rate', 'numeric'], minutes: ['Minutes', 'decimal'], km: ['Distance, km', 'decimal'], metres: ['Metres', 'numeric'], rounds: ['Rounds done', 'numeric'] };
     p.erg.forEach((e, i) => {
       const v = erg[i] || {}, fields = e.fields || ['split', 'rate'];
       h += `<section class="card"><h3>${esc(e.label)}</h3><p class="hint">${esc(e.target)}${e.note ? '<br>' + esc(e.note) : ''}</p>${e.eff ? `<p class="eff">${esc(e.eff.aim)}${e.eff.why ? `<span> · ${esc(e.eff.why)}</span>` : ''}</p>` : ''}` +
