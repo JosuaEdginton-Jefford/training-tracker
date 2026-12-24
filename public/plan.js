@@ -110,8 +110,8 @@
     mobility: ['15 min mobility', 0.5], stretch: ['15 min stretching', 0.5], core: ['8 min core', 0.75], pushups: ['150 push-ups', 1],
     weights: ['Weights, 45-60 min', 1], weightsHeavy: ['Weights, 1.5 hr heavy', 1.25], weightsLight: ['Circuits or light weights', 0.5],
     ut2: ["UT2 2x25'", 1.25], ut1: ['UT1 piece', 1.25], water4k: ['Water rowing', 0.5, 'x 4k'],
-    team: ['Team sport', 1.25], ski: ['Skiing, 2 hours', 0.5],
-    run5k: ['5k run, flat out', 1], run1k: ['Running', 0.1, 'km'], marathon: ['Marathon', 8],
+    team: ['Team sport', 1.25], ski: ['Skiing', 0.15, 'hours'],
+    run5k: ['5k run, flat out', 1.5], run1k: ['Running', 0.2, 'km'], marathon: ['Marathon', 8],
     swim1k: ['Swim 1k steady', 0.5], swim2k: ['Swim 2k steady', 1.25], swim3k: ['Swim 3k steady', 2], swimT: ['Threshold swim', 1],
     bike30: ['Cycling, 30 min', 0.25], bike10k: ['Cycling', 0.5, 'x 10k'], bikeInt: ['Bike intervals, 45-60 min', 1],
   };

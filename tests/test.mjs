@@ -127,3 +127,9 @@ const lf = lily.foodTarget('2026-12-22', () => null);
 assert.deepEqual([lf.min, lf.max, lf.range], [1700, 2000, true]);
 assert.deepEqual(lily.proteinRange, [65, 75]);
 console.log('lily: all passed');
+
+// ---- Points sheet of 24 Dec ----
+assert.equal(P.linePts([['run5k', 1]]), 1.5);
+assert.equal(P.linePts([['run1k', 5]]), 1);
+assert.ok(Math.abs(P.linePts([['ski', 2]]) - 0.3) < 1e-9);
+console.log('points sheet: all passed');
