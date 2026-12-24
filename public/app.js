@@ -15,7 +15,7 @@
   // The owner's plan switches to the home plan while there's no gym or erg
   function engine(m) {
     const e = P.engineFor(m && m.profile, m && m.plan), base = e.planOf;
-    if (e.challenge) e.planOf = k => (P.homeOn(k, prefs().home) ? P.homePlanOf(k) : base(k));
+    if (e.challenge) e.planOf = k => (P.homeOn(k, prefs().home) ? P.homePlanOf(k) : P.withCore(base(k)));
     return e;
   }
   let E = engine(me);
@@ -158,23 +158,24 @@
     }).join('');
     h += card('Checklist', ticks || `<p class="muted">${p.rest ? 'Rest day: log nothing and eat well.' : 'Nothing planned. Add anything you did under Other activity.'}</p>`, E.challenge ? `<span class="pts" id="daypts">${pts(P.linePts(P.dayLines(d, p)))} pts</span>` : '');
 
-    // How to do the core, stretch and mobility, folded away until tapped
-    if (E.challenge) for (const id of ['core', 'stretch', 'mobility']) {
+    // How to do the stretch and mobility, folded away until tapped
+    if (E.challenge) for (const id of ['stretch', 'mobility']) {
       if (!p.items.some(it => it.id === id) || (id === 'mobility' && !p.home)) continue;
       const r = P.ROUTINES[id];
       h += `<details class="card routine"><summary>${esc(r.title)}</summary><p class="hint">${esc(r.how)}</p><ol>${r.moves.map(m => `<li>${esc(m)}</li>`).join('')}</ol></details>`;
     }
     const lifts = d.lifts || {};
     const resolved = P.resolveLifts(p, d, swaps(), M => E.effortFor(M, p.wk));
-    for (const L of resolved) {
-      const sets = lifts[L.n] || [], sg = P.suggest(L, p.wk, p.home ? anyHistory(L.n, k) : history(L.n, p.gym, k)), alts = p.home ? [] : P.altsFor({ n: L.base, g: L.g });
+    const liftCard = L => {
+      const sets = lifts[L.n] || [], sg = P.suggest(L, p.wk, p.home || L.core ? anyHistory(L.n, k) : history(L.n, p.gym, k)), alts = p.home && !L.core ? [] : P.altsFor({ n: L.base, g: L.g });
       const swap = alts.length > 1 ? `<select class="swap" data-f="swap" data-slot="${esc(L.slot)}" data-base="${esc(L.base)}" data-cur="${esc(L.n)}" aria-label="Swap ${esc(L.n)} for a similar exercise">${alts.map(a => `<option${a === L.n ? ' selected' : ''}>${esc(a)}</option>`).join('')}</select>` : '';
-      h += `<section class="card"><div class="row"><h3>${esc(L.n)}</h3><span class="tgt">${esc(L.target)}</span></div>${swap}` +
+      return `<section class="card"><div class="row"><h3>${esc(L.n)}</h3><span class="tgt">${esc(L.target)}</span></div>${swap}` +
         `<p class="eff">${esc(L.eff.aim)}${L.eff.why ? `<span> · ${esc(L.eff.why)}</span>` : ''}</p>` +
         `<p class="hint">${L.note ? esc(L.note) + '<br>' : ''}${sg.last ? 'Last time (' + esc(sg.when) + '): ' + esc(sg.last) + '<br>' : ''}<b>${sg.last ? 'Aim' : 'First time'}: ${esc(sg.aim)}</b></p>` +
         Array.from({ length: shownRows(k, L, sets) }, (_, i) => setRow(L.n, i, sets[i] || {})).join('') +
         `<button class="add" data-act="addset" data-name="${esc(L.n)}">+ Set</button></section>`;
-    }
+    };
+    h += resolved.filter(L => !L.core).map(liftCard).join('');
     const erg = d.erg || [];
     const FIELD = { split: ['Split, e.g. 2:25.0', 'text'], rate: ['Rate', 'numeric'], minutes: ['Minutes', 'decimal'], km: ['Distance, km', 'decimal'], metres: ['Metres', 'numeric'], rounds: ['Rounds done', 'numeric'] };
     p.erg.forEach((e, i) => {
@@ -183,6 +184,7 @@
         `<div class="set erg">${fields.map(f => { const [ph, mode] = FIELD[f] || [f, 'text']; return `<input inputmode="${mode}" data-f="${esc(f)}" data-erg="${i}" value="${esc(v[f] || '')}" placeholder="${esc(ph)}" autocomplete="off" aria-label="${esc(e.label)} ${esc(ph)}">`; }).join('')}</div></section>`;
     });
 
+    h += resolved.filter(L => L.core).map(liftCard).join('');
     // Extras: your standing additions for this session, today's one-offs, and anything else logged on this day
     for (const a of addedFor(k, p, d, resolved)) h += a.kind === 'cardio' ? cardioCard(a, d) : addedLiftCard(a, d, k, p);
     h += addPicker(p);

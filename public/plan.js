@@ -85,10 +85,6 @@
   // ---- Home plan: no gym, erg or weights, just a pull-up bar. Runs from HOME_FROM until the date set in the app. ----
   const HOME_FROM = '2026-12-24';
   const ROUTINES = {
-    core: { title: 'Core, 8 minutes', how: "40 seconds each, 20 seconds to switch. Breathe steadily, don't hold your breath. Once your chest is clear, go 45 on and 15 off.", moves: [
-      'Hanging leg raises, straight legs, 3 seconds to lower', 'Plank on your forearms, bum squeezed', 'On your back, lower the opposite arm and leg, then swap. Lower back stays on the floor',
-      'Side plank, left', 'Side plank, right', 'On hands and knees, reach out the opposite arm and leg, then swap', 'Push-up position, slowly bring one knee to your chest at a time',
-      'Feet under the sofa, lean back to 45 degrees with a straight back, then sit up'] },
     stretch: { title: 'Stretch, 15 minutes', how: "1 minute each side, and 1 minute in total for the doorway. Do it when you're warm.", moves: [
       'Kneel on one knee, push your hips forward (front of hip)', 'Heel on a low step, leg nearly straight, lean forward from the hips (hamstring)', 'On your back, ankle over the opposite knee, pull that leg in (glutes)',
       'Stand and pull your heel to your bum (quads)', 'Hands on a wall, one leg back, heel down (calf). Skip it if your foot niggles', 'Kneel with your hands on a chair, sink your chest and lean to one side (lats)',
@@ -98,11 +94,25 @@
       'Hold a door frame and sit in a deep squat', 'Big slow arm circles, 30 seconds each way'] },
   };
   const CIRCUIT = [
-    { n: 'Pull-ups', r: '8-10', inc: 'bw', note: 'Go round all four, then rest 2 minutes. 3 rounds.' },
-    { n: 'Split squat', r: '10 a leg', inc: 'bw', note: 'Slow. Wear the backpack once it gets easy' },
-    { n: 'Backpack row', r: '12-15', inc: 'bw', note: 'Bent over, backpack full of books' },
-    { n: 'Pike push-ups', r: '8-12', inc: 'bw', note: 'Hips high, head towards the floor' },
+    { n: 'Pull-ups', r: '8-10', inc: 'bw', note: 'Go round all five, then rest 2 minutes. 3 rounds. With the full 20 kg vest, do 3-5 reps' },
+    { n: 'Split squat', r: '8-12 a leg', inc: 'bw', note: 'Wear the vest' },
+    { n: 'Backpack row', r: '10-15', inc: 'bw', note: 'Bent over, with the vest or books in the backpack' },
+    { n: 'Vest push-ups', r: '8-12', inc: 'bw', note: 'Chest to the floor' },
+    { n: 'Pike push-ups', r: '8-12', inc: 'bw', note: 'No vest. Hips high, head towards the floor' },
   ];
+  // Core is trained like any other muscle: two sessions that alternate by day, in sets and reps
+  const CORE_FROM = HOME_FROM;
+  const CORE_DAYS = [
+    [{ n: 'Hanging leg raise', r: '8-12', inc: 'bw', note: 'Straight legs, 3 seconds to lower. At 12 reps on every set, take your feet to the bar' },
+      { n: 'Weighted sit-up', r: '10-15', inc: 'bw', note: 'Feet under the sofa, hold the vest or a bag of books to your chest' }],
+    [{ n: 'Towel slide-out', r: '6-12', inc: 'bw', note: 'Kneel with your hands on a towel, slide out as far as you can with a flat back, then pull back in' },
+      { n: 'Side plank dips', r: '12-15 a side', inc: 'bw', note: 'Drop your hip to the floor and lift it back up' }],
+  ];
+  function withCore(p) {
+    if (p.key < CORE_FROM || !p.items.some(it => it.id === 'core')) return p;
+    const day = dayNum(p.key) % 2, core = CORE_DAYS[day].map((L, j) => ({ ...L, core: true, slot: 'core' + day + ':' + j, sets: 3, target: '3 x ' + L.r, eff: { aim: '1-3 reps in reserve · RPE 7-9', why: 'rest 60-90 seconds' } }));
+    return { ...p, lifts: [...p.lifts, ...core], items: p.items.map(it => (it.id === 'core' ? { ...it, detail: '2 lifts x 3 sets' } : it)) };
+  }
   const HOME_WEEK = ['circuit', 'run', 'circuit', 'run', 'rest', 'circuit', 'push'];
   const HOME_DAYS = { '2026-12-24': 'light', '2026-12-25': 'easy', '2026-12-26': 'push', '2026-12-27': 'circuit', '2026-12-28': 'push', '2026-12-29': 'circuit', '2026-12-30': 'easy' };
   const BOOST = ['2026-12-26', '2026-12-27', '2026-12-28', '2026-12-29'];
@@ -122,7 +132,7 @@
     }
     const title = { circuit: 'Home circuit', run: 'Easy 5k and core', push: 'Core and push-ups', easy: 'Core, stretch, mobility', light: 'Core and stretch', rest: 'Rest day' }[kind];
     const note = [base.note, BOOST.includes(key) ? 'x1.5 boost day' : ''].filter(Boolean).join(' · ');
-    return { ...base, code: 'home-' + kind, gym: kind === 'circuit' ? 'H' : null, phase: 'Home plan', title, rest: kind === 'rest', note, items, lifts, erg: [], home: true, light: true };
+    return withCore({ ...base, code: 'home-' + kind, gym: kind === 'circuit' ? 'H' : null, phase: 'Home plan', title, rest: kind === 'rest', note, items, lifts, erg: [], home: true, light: true });
   }
 
   // What to lift today, from the last time this lift was done on the same gym day
@@ -141,7 +151,7 @@
     let aim;
     if (wk === 4) aim = (kg || 'Same as last time') + ', stopping earlier';
     else if (L.inc === 'easy') aim = (kg || 'Same as last time') + ', kept easy';
-    else if (!hit) aim = (kg ? kg + ', ' : '') + 'aim for ' + hi + ' on every set';
+    else if (!hit) aim = (kg ? kg + ', aim for ' : 'get ') + hi + ' on every set';
     else if (L.inc === 'bw') aim = 'Add 2.5 kg, or keep adding reps';
     else if (L.inc === 'iso') aim = 'One step up from ' + (kg || 'last time');
     else aim = top + INC[L.inc] + ' kg';
@@ -158,10 +168,13 @@
     swim1k: ['Swim 1k steady', 0.5], swim2k: ['Swim 2k steady', 1.25], swim3k: ['Swim 3k steady', 2], swimT: ['Threshold swim', 1],
     bike30: ['Cycling, 30 min', 0.25], bike10k: ['Cycling', 0.5, 'x 10k'], bikeInt: ['Bike intervals, 45-60 min', 1],
   };
-  const liftsLogged = data => Object.values(data.lifts || {}).some(s => (s || []).some(x => x && (x.kg || x.reps)));
+  const hasSets = s => (s || []).some(x => x && (x.kg || x.reps));
+  const isCore = name => String(groupOf(name) || '').startsWith('core');
+  const liftsLogged = data => Object.entries(data.lifts || {}).some(([n, s]) => !isCore(n) && hasSets(s));
   const splits = data => (data.erg || []).filter(e => e && e.split).length;
   function autoDone(id, data, plan) {
     if (id === 'weights') return liftsLogged(data);
+    if (id === 'core') { const need = (plan.lifts || []).filter(L => L.core).length; return need > 0 && Object.entries(data.lifts || {}).filter(([n, s]) => isCore(n) && hasSets(s)).length >= need; }
     if (id === 'ut2') return plan.items.some(x => x.id === 'ut2') && splits(data) >= 2;
     if (id === 'ut1') return plan.items.some(x => x.id === 'ut1') && splits(data) >= 3;
     if (id === 'cardio') return (data.erg || []).some(e => e && Object.values(e).some(v => String(v).trim()));
@@ -230,10 +243,14 @@
     hinge: [['Romanian deadlift', 'lower'], ['Deadlift', 'lower'], ['Trap bar deadlift', 'lower'], ['DB Romanian deadlift', 'lower'], ['Good morning', 'lower'], ['Back extension', 'iso'], ['Cable pull-through', 'iso']],
     glute: [['Hip thrust', 'lower'], ['Smith machine hip thrust', 'lower'], ['Glute bridge', 'lower']],
     kickback: [['Cable kickback', 'iso'], ['Glute kickback machine', 'iso'], ['Banded kickback', 'iso']],
+    coreLegs: [['Hanging leg raise', 'bw'], ['Hanging knee raise', 'bw'], ['Lying leg raise', 'bw'], ['V-up', 'bw']],
+    coreUp: [['Weighted sit-up', 'bw'], ['Sofa lean-back', 'bw'], ['Weighted crunch', 'bw'], ['Cable crunch', 'iso']],
+    coreOut: [['Towel slide-out', 'bw'], ['Ab wheel', 'bw'], ['Weighted plank', 'bw']],
+    coreSide: [['Side plank dips', 'bw'], ['Hanging twisting knee raise', 'bw'], ['Pallof press', 'iso']],
     ham: [['Lying leg curl', 'iso'], ['Seated leg curl', 'iso'], ['Nordic curl', 'bw']],
     abductor: [['Hip abduction machine', 'iso'], ['Cable hip abduction', 'iso'], ['Banded side walk', 'bw']],
   };
-  const GROUP_NAMES = { squat: 'Squats and leg press', single: 'Lunges and split squats', hpress: 'Chest press', ipress: 'Incline press', vpress: 'Shoulder press', hpull: 'Rows', vpull: 'Pull-ups and pulldowns', lateral: 'Lateral raises', calf: 'Calves', arms: 'Arm pairs', quadiso: 'Quads', chestiso: 'Chest flys', rear: 'Rear delts', bicep: 'Biceps', tricep: 'Triceps', hinge: 'Hinges', glute: 'Glutes', kickback: 'Glute kickbacks', abductor: 'Hip abduction', ham: 'Hamstrings' };
+  const GROUP_NAMES = { squat: 'Squats and leg press', single: 'Lunges and split squats', hpress: 'Chest press', ipress: 'Incline press', vpress: 'Shoulder press', hpull: 'Rows', vpull: 'Pull-ups and pulldowns', lateral: 'Lateral raises', calf: 'Calves', arms: 'Arm pairs', quadiso: 'Quads', chestiso: 'Chest flys', rear: 'Rear delts', bicep: 'Biceps', tricep: 'Triceps', hinge: 'Hinges', glute: 'Glutes', kickback: 'Glute kickbacks', abductor: 'Hip abduction', ham: 'Hamstrings', coreLegs: 'Core: leg raises', coreUp: 'Core: sit-ups', coreOut: 'Core: planks and roll-outs', coreSide: 'Core: sides' };
   const CARDIO = ['Erg', 'Run', 'Run-walk', 'Walk', 'Bike', 'Swim', 'Pilates', 'Yoga', 'Core', 'Class'];
   const lc = s => String(s || '').toLowerCase();
   const groupOf = name => Object.keys(ALTS).find(g => ALTS[g].some(([n]) => lc(n) === lc(name))) || null;
@@ -299,6 +316,6 @@
     return { ...mainEngine, effortFor: (L, wk) => effort(L, Math.max(0, wk || 0)) };
   }
 
-  const Plan = { ROUTINES, homeOn, homePlanOf, GROUP_NAMES, CARDIO, ALTS, groupOf, altsFor, incOf, resolveLifts, genericEngine, engineFor, DAY, ROLL, START, POINTS, TIERS, KCAL, PROTEIN, dayNum, keyOf, addDays, todayKey, weekday, mondayOf, fmt, planOf, effort, suggest, autoDone, done, dayLines, linePts, weekSummary, foodTarget, range };
+  const Plan = { withCore, isCore, ROUTINES, homeOn, homePlanOf, GROUP_NAMES, CARDIO, ALTS, groupOf, altsFor, incOf, resolveLifts, genericEngine, engineFor, DAY, ROLL, START, POINTS, TIERS, KCAL, PROTEIN, dayNum, keyOf, addDays, todayKey, weekday, mondayOf, fmt, planOf, effort, suggest, autoDone, done, dayLines, linePts, weekSummary, foodTarget, range };
   if (typeof module === 'object' && module.exports) module.exports = Plan; else root.Plan = Plan;
 })(typeof self !== 'undefined' ? self : this);

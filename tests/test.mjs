@@ -151,5 +151,13 @@ assert.equal(all('2027-01-08'), 0);
 const hk = Array.from({ length: 7 }, (_, i) => P.addDays('2027-01-04', i));
 const hs = P.weekSummary(hk, k => ({ ticks: H(k).items.map(i => i.id) }), '2027-01-10', H);
 assert.equal(hs.raw + hs.rest, 18);
-assert.equal(P.ROUTINES.core.moves.length, 8);
+// Core as sets and reps, alternating by day
+const cA = H('2026-12-26').lifts.filter(L => L.core).map(L => L.n), cB = H('2026-12-27').lifts.filter(L => L.core).map(L => L.n);
+assert.equal(cA.length, 2); assert.equal(cB.length, 2); assert.notDeepEqual(cA, cB);
+assert.deepEqual(H('2026-12-28').lifts.filter(L => L.core).map(L => L.n), cA);
+const one = { lifts: { [cA[0]]: [{ reps: '10' }] } }, both = { lifts: { [cA[0]]: [{ reps: '10' }], [cA[1]]: [{ kg: '20', reps: '12' }] } };
+assert.equal(P.linePts(P.dayLines(one, H('2026-12-26'))), 0, 'half the core session is not a tick');
+assert.equal(P.linePts(P.dayLines(both, H('2026-12-26'))), 0.75, 'core sets score as core, not as weights');
+assert.equal(P.withCore(P.planOf('2027-01-05')).lifts.length, 2, 'core sets also show on erg days');
+assert.equal(P.withCore(P.planOf('2026-12-21')).lifts.length, 5, 'days before the change stay as they were');
 console.log('home plan: all passed');

@@ -50,7 +50,7 @@ Every lift has a dropdown of similar movements. Picking one swaps that exercise 
 
 ## Home plan
 
-While there's no gym or erg, the owner's days switch to a home plan (core, stretch, mobility, push-ups, a pull-up bar circuit and easy runs). It started on 24 Dec 2026 and runs until the date set under **Home plan** at the bottom of the Today page. The routines and the weekly template are in `public/plan.js`.
+While there's no gym or erg, the owner's days switch to a home plan (core, stretch, mobility, push-ups, a pull-up bar circuit and easy runs). It started on 24 Dec 2026 and runs until the date set under **Home plan** at the bottom of the Today page. The routines and the weekly template are in `public/plan.js`. Core is two lifts of 3 sets, alternating by day, and ticks itself once both are logged.
 
 ## Changing the plan
 
