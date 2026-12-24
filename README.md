@@ -48,6 +48,10 @@ Anyone can add to their own plan without touching code: **Add something extra** 
 
 Every lift has a dropdown of similar movements. Picking one swaps that exercise from then on, for that person only, and a day keeps whatever was logged on it.
 
+## Home plan
+
+While there's no gym or erg, the owner's days switch to a home plan (core, stretch, mobility, push-ups, a pull-up bar circuit and easy runs). It started on 24 Dec 2026 and runs until the date set under **Home plan** at the bottom of the Today page. The routines and the weekly template are in `public/plan.js`.
+
 ## Changing the plan
 
 The owner's challenge plan lives in [`public/plan.js`](public/plan.js); friends' plans are the JSON files in [`public/plans`](public/plans). In plan.js you'll find the start date, sets and reps in reserve per week, erg splits, the exercises for each gym day, the swap lists, the points sheet and the food rules. Edit, push, and Cloudflare redeploys in about a minute.

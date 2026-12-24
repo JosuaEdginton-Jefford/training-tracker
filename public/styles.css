@@ -78,3 +78,6 @@ textarea { min-height: 88px; resize: vertical; }
 .swap { width: auto; max-width: 100%; min-height: 36px; margin: 6px 0 2px; padding: 4px 10px; font-size: 15px; color: var(--soft); background: transparent; }
 .card .row .del { flex: none; width: 40px; }
 .card .row .tgt + .del { margin-left: -4px; }
+.routine summary { min-height: 32px; font-weight: 700; cursor: pointer; }
+.routine ol { margin: 4px 0 0; padding-left: 24px; }
+.routine li { margin: 6px 0; }

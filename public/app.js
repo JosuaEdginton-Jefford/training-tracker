@@ -12,7 +12,13 @@
   const ME = 'training-tracker.me', LEGACY = 'training-tracker.v1', DATE = /^\d{4}-\d{2}-\d{2}$/;
   let me = null;
   try { me = JSON.parse(localStorage.getItem(ME) || 'null'); } catch (e) { /* none yet */ }
-  let E = P.engineFor(me && me.profile, me && me.plan);
+  // The owner's plan switches to the home plan while there's no gym or erg
+  function engine(m) {
+    const e = P.engineFor(m && m.profile, m && m.plan), base = e.planOf;
+    if (e.challenge) e.planOf = k => (P.homeOn(k, prefs().home) ? P.homePlanOf(k) : base(k));
+    return e;
+  }
+  let E = engine(me);
   const storeKey = email => (email ? LEGACY + ':' + email : LEGACY);
   const loadStore = key => { try { const s = JSON.parse(localStorage.getItem(key) || 'null'); if (s && s.days) return s; } catch (e) { /* empty */ } return { days: {}, lastPull: 0 }; };
   let LS = storeKey(me && me.email);
@@ -152,10 +158,16 @@
     }).join('');
     h += card('Checklist', ticks || `<p class="muted">${p.rest ? 'Rest day: log nothing and eat well.' : 'Nothing planned. Add anything you did under Other activity.'}</p>`, E.challenge ? `<span class="pts" id="daypts">${pts(P.linePts(P.dayLines(d, p)))} pts</span>` : '');
 
+    // How to do the core, stretch and mobility, folded away until tapped
+    if (E.challenge) for (const id of ['core', 'stretch', 'mobility']) {
+      if (!p.items.some(it => it.id === id) || (id === 'mobility' && !p.home)) continue;
+      const r = P.ROUTINES[id];
+      h += `<details class="card routine"><summary>${esc(r.title)}</summary><p class="hint">${esc(r.how)}</p><ol>${r.moves.map(m => `<li>${esc(m)}</li>`).join('')}</ol></details>`;
+    }
     const lifts = d.lifts || {};
     const resolved = P.resolveLifts(p, d, swaps(), M => E.effortFor(M, p.wk));
     for (const L of resolved) {
-      const sets = lifts[L.n] || [], sg = P.suggest(L, p.wk, history(L.n, p.gym, k)), alts = P.altsFor({ n: L.base, g: L.g });
+      const sets = lifts[L.n] || [], sg = P.suggest(L, p.wk, p.home ? anyHistory(L.n, k) : history(L.n, p.gym, k)), alts = p.home ? [] : P.altsFor({ n: L.base, g: L.g });
       const swap = alts.length > 1 ? `<select class="swap" data-f="swap" data-slot="${esc(L.slot)}" data-base="${esc(L.base)}" data-cur="${esc(L.n)}" aria-label="Swap ${esc(L.n)} for a similar exercise">${alts.map(a => `<option${a === L.n ? ' selected' : ''}>${esc(a)}</option>`).join('')}</select>` : '';
       h += `<section class="card"><div class="row"><h3>${esc(L.n)}</h3><span class="tgt">${esc(L.target)}</span></div>${swap}` +
         `<p class="eff">${esc(L.eff.aim)}${L.eff.why ? `<span> · ${esc(L.eff.why)}</span>` : ''}</p>` +
@@ -184,7 +196,7 @@
     }).join('');
     const opts = Object.entries(P.POINTS).filter(([t]) => !CORE.includes(t))
       .map(([t, v]) => `<option value="${t}">${esc(v[0])}, ${v[1]} pts${v[2] ? ' per ' + esc(v[2].replace('x ', '')) : ''}</option>`).join('');
-    const gymAs = p.gym ? `<label class="fld"><span>Gym counts as</span><select data-f="weightsType" aria-label="How the gym session is scored">${['weights', 'weightsHeavy', 'weightsLight'].map(t => `<option value="${t}"${(d.weightsType || 'weights') === t ? ' selected' : ''}>${esc(P.POINTS[t][0])}, ${P.POINTS[t][1]}</option>`).join('')}</select></label>` : '';
+    const gymAs = p.gym ? `<label class="fld"><span>Gym counts as</span><select data-f="weightsType" aria-label="How the gym session is scored">${['weights', 'weightsHeavy', 'weightsLight'].map(t => `<option value="${t}"${(d.weightsType || (p.light ? 'weightsLight' : 'weights')) === t ? ' selected' : ''}>${esc(P.POINTS[t][0])}, ${P.POINTS[t][1]}</option>`).join('')}</select></label>` : '';
     h += card('Other activity', gymAs + ex + `<select data-f="addex" aria-label="Add an activity"><option value="">+ Add an activity</option>${opts}</select>`);
     }
 
@@ -192,6 +204,7 @@
     const kcalBit = ft.target ? `<b>${num(+f.kcal || 0)}</b> of ${esc(kcalText(ft))}` : `<b>${num(+f.kcal || 0)}</b> kcal`;
     const protBit = E.protein ? ` · <b>${num(+f.protein || 0)}</b> of ${esc(protText())}` : '';
     h += `<button class="card foodlink" data-act="tab" data-tab="food"><span>Food</span><span>${kcalBit}${protBit}</span></button>`;
+    if (p.home) h += card('Home plan', `<p class="hint">Runs until you're back in Durham. Set the date and the gym and erg plan returns from that day.</p><label class="fld"><span>Back on</span><input type="date" data-f="homeuntil" value="${esc((prefs().home || {}).until || '')}" aria-label="Date you are back in Durham"></label>`);
     h += card('Notes', `<textarea data-f="notes" placeholder="How it felt, niggles, swaps" aria-label="Notes">${esc(d.notes || '')}</textarea>`);
     return h;
   }
@@ -247,7 +260,7 @@
   function viewWeek() {
     if (!E.challenge) return viewWeekPlain();
     const mon = P.mondayOf(S.date), keys = Array.from({ length: 7 }, (_, i) => P.addDays(mon, i)), p0 = E.planOf(mon);
-    const W = P.weekSummary(keys, get, P.todayKey()), rep = !!(get(mon) || {}).weekRep;
+    const W = P.weekSummary(keys, get, P.todayKey(), E.planOf), rep = !!(get(mon) || {}).weekRep;
     const total = W.raw * W.mult * (rep ? 1.1 : 1) + W.rest;
     let h = head(`<div class="sub">${esc(P.fmt(mon, { day: 'numeric', month: 'short' }))} to ${esc(P.fmt(keys[6], { day: 'numeric', month: 'short' }))}</div><h1>${p0.week ? 'Week ' + p0.week : 'Before the plan'}</h1><div class="sub">${esc(p0.phase)}</div>`, 7, 'week');
     const LBL = { ut1: 'UT1', ut2: 'UT2', stretch: 'Stretching', core: 'Core', weights: 'Weights' };
@@ -456,6 +469,11 @@
   document.addEventListener('change', e => {
     const t = e.target, k = S.date;
     if (t.dataset.f === 'addex' && t.value) { const type = t.value; edit(k, d => { (d.extras = d.extras || []).push({ type, count: P.POINTS[type][2] ? '' : 1 }); }); render(); }
+    else if (t.dataset.f === 'homeuntil') {
+      const v = /^\d{4}-\d{2}-\d{2}$/.test(t.value) ? t.value : '';
+      edit('prefs', d => { d.home = { ...(d.home || {}), until: v }; });
+      t.blur(); render(); toast(v ? 'Gym plan returns on ' + P.fmt(v, { weekday: 'short', day: 'numeric', month: 'short' }) : 'Home plan stays on');
+    }
     else if (t.dataset.f === 'addkeep') { S.keep = t.checked; }
     else if (t.dataset.f === 'addpick' && t.value) {
       const [kind, ...rest] = t.value.split(':'), n = rest.join(':');
@@ -501,7 +519,7 @@
     }
     me = next;
     try { localStorage.setItem(ME, JSON.stringify(me)); } catch (e) { /* full */ }
-    E = P.engineFor(me.profile, me.plan);
+    E = engine(me);
     if (me.plan && me.plan.name) { const b = $('.brand'); if (b) b.textContent = me.plan.name; }
     if (changed) safeRender();
   }

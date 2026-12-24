@@ -133,3 +133,23 @@ assert.equal(P.linePts([['run5k', 1]]), 1.5);
 assert.equal(P.linePts([['run1k', 5]]), 1);
 assert.ok(Math.abs(P.linePts([['ski', 2]]) - 0.3) < 1e-9);
 console.log('points sheet: all passed');
+
+// ---- Home plan ----
+const H = P.homePlanOf;
+assert.equal(P.homeOn('2026-12-23'), false);
+assert.equal(P.homeOn('2026-12-24'), true);
+assert.equal(P.homeOn('2027-01-10', { until: '2027-01-10' }), false, 'gym plan returns on the day you are back');
+assert.equal(P.homeOn('2027-01-09', { until: '2027-01-10' }), true);
+assert.deepEqual(H('2026-12-25').items.map(i => i.id), ['mobility', 'core', 'stretch']);
+const all = k => P.linePts(P.dayLines({ ticks: H(k).items.map(i => i.id) }, H(k)));
+assert.equal(all('2026-12-24'), 1.25);
+assert.equal(all('2026-12-25'), 1.75);
+assert.equal(all('2026-12-26'), 2.75);
+assert.equal(all('2026-12-27'), 2.25, 'circuit counts as 0.5');
+assert.equal(all('2027-01-05'), 3.25, 'easy 5k is 1 point');
+assert.equal(all('2027-01-08'), 0);
+const hk = Array.from({ length: 7 }, (_, i) => P.addDays('2027-01-04', i));
+const hs = P.weekSummary(hk, k => ({ ticks: H(k).items.map(i => i.id) }), '2027-01-10', H);
+assert.equal(hs.raw + hs.rest, 18);
+assert.equal(P.ROUTINES.core.moves.length, 8);
+console.log('home plan: all passed');

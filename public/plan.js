@@ -82,12 +82,55 @@
     return { key, code, gym, week: i < 0 ? 0 : w + 1, wk, phase: i < 0 ? '' : PHASE[wk], title: TITLE[code], rest: code === 'Rest', note: NOTE[key] || '', items, lifts, erg };
   }
 
+  // ---- Home plan: no gym, erg or weights, just a pull-up bar. Runs from HOME_FROM until the date set in the app. ----
+  const HOME_FROM = '2026-12-24';
+  const ROUTINES = {
+    core: { title: 'Core, 8 minutes', how: "40 seconds each, 20 seconds to switch. Breathe steadily, don't hold your breath. Once your chest is clear, go 45 on and 15 off.", moves: [
+      'Hanging leg raises, straight legs, 3 seconds to lower', 'Plank on your forearms, bum squeezed', 'On your back, lower the opposite arm and leg, then swap. Lower back stays on the floor',
+      'Side plank, left', 'Side plank, right', 'On hands and knees, reach out the opposite arm and leg, then swap', 'Push-up position, slowly bring one knee to your chest at a time',
+      'Feet under the sofa, lean back to 45 degrees with a straight back, then sit up'] },
+    stretch: { title: 'Stretch, 15 minutes', how: "1 minute each side, and 1 minute in total for the doorway. Do it when you're warm.", moves: [
+      'Kneel on one knee, push your hips forward (front of hip)', 'Heel on a low step, leg nearly straight, lean forward from the hips (hamstring)', 'On your back, ankle over the opposite knee, pull that leg in (glutes)',
+      'Stand and pull your heel to your bum (quads)', 'Hands on a wall, one leg back, heel down (calf). Skip it if your foot niggles', 'Kneel with your hands on a chair, sink your chest and lean to one side (lats)',
+      'Forearms on a door frame, step through (chest)', 'On your side with knees bent, open your top arm out behind you (upper back)'] },
+    mobility: { title: 'Mobility, 15 minutes', how: '1 minute each, three times round.', moves: [
+      'On hands and knees, slowly arch and round your back', 'Kneel on one knee, rock the front knee over your toes. Swap at 30 seconds', 'Back to a wall, slide your arms up and down it',
+      'Hold a door frame and sit in a deep squat', 'Big slow arm circles, 30 seconds each way'] },
+  };
+  const CIRCUIT = [
+    { n: 'Pull-ups', r: '8-10', inc: 'bw', note: 'Go round all four, then rest 2 minutes. 3 rounds.' },
+    { n: 'Split squat', r: '10 a leg', inc: 'bw', note: 'Slow. Wear the backpack once it gets easy' },
+    { n: 'Backpack row', r: '12-15', inc: 'bw', note: 'Bent over, backpack full of books' },
+    { n: 'Pike push-ups', r: '8-12', inc: 'bw', note: 'Hips high, head towards the floor' },
+  ];
+  const HOME_WEEK = ['circuit', 'run', 'circuit', 'run', 'rest', 'circuit', 'push'];
+  const HOME_DAYS = { '2026-12-24': 'light', '2026-12-25': 'easy', '2026-12-26': 'push', '2026-12-27': 'circuit', '2026-12-28': 'push', '2026-12-29': 'circuit', '2026-12-30': 'easy' };
+  const BOOST = ['2026-12-26', '2026-12-27', '2026-12-28', '2026-12-29'];
+  const homeOn = (key, home) => key >= ((home && home.from) || HOME_FROM) && !(home && home.until && key >= home.until);
+  function homePlanOf(key) {
+    const base = planOf(key), kind = HOME_DAYS[key] || HOME_WEEK[weekday(key)], clear = key <= '2027-01-03' ? ', if your chest is clear' : '';
+    const items = [], lifts = [], add = (id, name, detail) => items.push({ id, name, detail });
+    if (kind !== 'rest') {
+      if (kind !== 'light' && kind !== 'run') add('mobility', 'Mobility', '15 min');
+      if (kind === 'circuit') {
+        CIRCUIT.forEach((L, j) => lifts.push({ ...L, slot: 'H:' + j, sets: 3, target: '3 x ' + L.r, eff: { aim: '2-3 reps in reserve · RPE 7-8', why: '' } }));
+        add('weights', 'Circuit', '3 rounds' + clear);
+      }
+      if (kind === 'run') add('easy5k', 'Easy 5k', 'can talk' + clear);
+      add('core', 'Core', '8 min'); add('stretch', 'Stretch', '15 min');
+      if (kind === 'run' || kind === 'push') add('pushups', 'Push-ups', '150' + clear);
+    }
+    const title = { circuit: 'Home circuit', run: 'Easy 5k and core', push: 'Core and push-ups', easy: 'Core, stretch, mobility', light: 'Core and stretch', rest: 'Rest day' }[kind];
+    const note = [base.note, BOOST.includes(key) ? 'x1.5 boost day' : ''].filter(Boolean).join(' · ');
+    return { ...base, code: 'home-' + kind, gym: kind === 'circuit' ? 'H' : null, phase: 'Home plan', title, rest: kind === 'rest', note, items, lifts, erg: [], home: true, light: true };
+  }
+
   // What to lift today, from the last time this lift was done on the same gym day
   const INC = { upper: 2.5, lower: 5 };
   const range = r => { const m = String(r).match(/(\d+)(?:-(\d+))?/); return m ? [+m[1], +(m[2] || m[1])] : [0, 0]; };
   function suggest(L, wk, history) {
     const prev = history.find(h => (h.sets || []).some(s => +s.reps > 0));
-    if (!prev) return { last: '', when: '', aim: L.start ? 'Start at ' + L.start : 'find a weight that leaves ' + (L.eff ? L.eff.aim.split(' ·')[0] : 'a few reps in reserve') };
+    if (!prev) return { last: '', when: '', aim: L.start ? 'Start at ' + L.start : L.inc === 'bw' ? 'go by reps, leave the kg blank if you use none' : 'find a weight that leaves ' + (L.eff ? L.eff.aim.split(' ·')[0] : 'a few reps in reserve') };
     const sets = prev.sets.filter(s => +s.reps > 0);
     const last = sets.map(s => (s.kg ? s.kg + ' x ' : 'BW x ') + s.reps).join(', ');
     const when = fmt(prev.key, { weekday: 'short', day: 'numeric', month: 'short' });
@@ -128,7 +171,8 @@
   function dayLines(data, plan) {
     const lines = [];
     for (const id of ['mobility', 'stretch', 'core', 'pushups', 'ut2', 'ut1']) if (done(id, data, plan)) lines.push([id, 1]);
-    if (done('weights', data, plan)) lines.push([POINTS[data.weightsType] ? data.weightsType : 'weights', 1]);
+    if (done('weights', data, plan)) lines.push([POINTS[data.weightsType] ? data.weightsType : plan.light ? 'weightsLight' : 'weights', 1]);
+    if (done('easy5k', data, plan)) lines.push(['run1k', 5]);
     for (const x of data.extras || []) if (POINTS[x.type]) lines.push([x.type, Math.max(0, +x.count || 0)]);
     return lines;
   }
@@ -138,11 +182,11 @@
     ['Tier 2', 1.25, { ut1: 1, ut2: 2, stretch: 2, core: 2 }],
     ['Tier 1', 1.05, { ut2: 1, ut1: 1 }],
   ];
-  function weekSummary(keys, get, today) {
+  function weekSummary(keys, get, today, pof = planOf) {
     const count = { ut1: 0, ut2: 0, stretch: 0, core: 0, weights: 0 }, days = [];
     let raw = 0;
     for (const k of keys) {
-      const lines = dayLines(get(k) || {}, planOf(k)), pts = linePts(lines);
+      const lines = dayLines(get(k) || {}, pof(k)), pts = linePts(lines);
       raw += pts; days.push({ key: k, pts });
       for (const [t, c] of lines) { const g = t.startsWith('weights') ? 'weights' : t; if (g in count) count[g] += t === 'ut1' || t === 'ut2' ? c : Math.min(c, 1); }
     }
@@ -255,6 +299,6 @@
     return { ...mainEngine, effortFor: (L, wk) => effort(L, Math.max(0, wk || 0)) };
   }
 
-  const Plan = { GROUP_NAMES, CARDIO, ALTS, groupOf, altsFor, incOf, resolveLifts, genericEngine, engineFor, DAY, ROLL, START, POINTS, TIERS, KCAL, PROTEIN, dayNum, keyOf, addDays, todayKey, weekday, mondayOf, fmt, planOf, effort, suggest, autoDone, done, dayLines, linePts, weekSummary, foodTarget, range };
+  const Plan = { ROUTINES, homeOn, homePlanOf, GROUP_NAMES, CARDIO, ALTS, groupOf, altsFor, incOf, resolveLifts, genericEngine, engineFor, DAY, ROLL, START, POINTS, TIERS, KCAL, PROTEIN, dayNum, keyOf, addDays, todayKey, weekday, mondayOf, fmt, planOf, effort, suggest, autoDone, done, dayLines, linePts, weekSummary, foodTarget, range };
   if (typeof module === 'object' && module.exports) module.exports = Plan; else root.Plan = Plan;
 })(typeof self !== 'undefined' ? self : this);
