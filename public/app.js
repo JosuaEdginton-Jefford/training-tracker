@@ -292,11 +292,12 @@
     setup: 'Sync is not set up yet, so your data stays on this device. The README has the setup steps.',
     error: 'The last sync failed. Everything is still saved on this device.',
   };
+  const VERSION = 'v9'; // keep in step with the cache name in sw.js
   function viewHistory() {
     const keys = dates().filter(k => has(get(k))).sort().reverse();
     let h = `<header class="top"><span></span><div><h1>History</h1><div class="sub">${keys.length} day${keys.length === 1 ? '' : 's'} logged</div></div><span></span></header>`;
     h += card('Your data', `<button class="btn" data-act="csv" data-kind="sets">Download sets for Excel</button><button class="btn ghost" data-act="csv" data-kind="food">Download food for Excel</button>` +
-      `<button class="btn ghost" data-act="import">Import the old set log's CSV</button><p class="hint" id="synchint">${esc(SYNC_HINT[state])}</p><button class="btn ghost" data-act="sync">Sync now</button>`);
+      `<button class="btn ghost" data-act="import">Import the old set log's CSV</button><p class="hint" id="synchint">${esc(SYNC_HINT[state])}</p><button class="btn ghost" data-act="sync">Sync now</button><p class="hint">App version ${VERSION}</p>`);
     h += card('Days', keys.length ? keys.map(k => { const d = get(k), q = E.planOf(k); return `<button class="dayrow" data-act="go" data-d="${k}"><span>${esc(P.fmt(k, { weekday: 'short', day: 'numeric', month: 'short' }))} · ${esc(q.title)}<span class="s">${esc(summary(d))}</span></span><span class="pts">${E.challenge ? pts(P.linePts(P.dayLines(d, q))) : ''}</span></button>`; }).join('') : '<p class="muted">Nothing logged yet.</p>');
     return h;
   }
@@ -530,5 +531,15 @@
   if (me && me.plan && me.plan.name) $('.brand').textContent = me.plan.name;
   render();
   loadMe().then(sync);
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
+  // iPhones keep a Home Screen app in memory for days, so look for a new version each time it's opened, and load it.
+  // Everything typed is already saved on the device, but wait until no field is in use.
+  if ('serviceWorker' in navigator) {
+    const hadOne = !!navigator.serviceWorker.controller;
+    let fresh = false, reg = null;
+    const reload = () => { if (fresh && !typing()) { fresh = false; location.reload(); } };
+    navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadOne) { fresh = true; reload(); } });
+    document.addEventListener('focusout', () => setTimeout(reload, 400));
+    navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' }).then(r => { reg = r; }).catch(() => {});
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { reload(); if (reg) reg.update().catch(() => {}); } });
+  }
 })();

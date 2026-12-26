@@ -161,3 +161,8 @@ assert.equal(P.linePts(P.dayLines(both, H('2026-12-26'))), 0.75, 'core sets scor
 assert.equal(P.withCore(P.planOf('2027-01-05')).lifts.length, 2, 'core sets also show on erg days');
 assert.equal(P.withCore(P.planOf('2026-12-21')).lifts.length, 5, 'days before the change stay as they were');
 console.log('home plan: all passed');
+
+// ---- The version shown in the app matches the cache that serves it ----
+const swV = fs.readFileSync(new URL('../public/sw.js', import.meta.url), 'utf8').match(/training-(v\d+)/)[1];
+const appV = fs.readFileSync(new URL('../public/app.js', import.meta.url), 'utf8').match(/VERSION = '(v\d+)'/)[1];
+assert.equal(swV, appV);
