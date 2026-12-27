@@ -292,12 +292,12 @@
     setup: 'Sync is not set up yet, so your data stays on this device. The README has the setup steps.',
     error: 'The last sync failed. Everything is still saved on this device.',
   };
-  const VERSION = 'v9'; // keep in step with the cache name in sw.js
+  const VERSION = 'v10'; // keep in step with the cache name in sw.js
   function viewHistory() {
     const keys = dates().filter(k => has(get(k))).sort().reverse();
     let h = `<header class="top"><span></span><div><h1>History</h1><div class="sub">${keys.length} day${keys.length === 1 ? '' : 's'} logged</div></div><span></span></header>`;
     h += card('Your data', `<button class="btn" data-act="csv" data-kind="sets">Download sets for Excel</button><button class="btn ghost" data-act="csv" data-kind="food">Download food for Excel</button>` +
-      `<button class="btn ghost" data-act="import">Import the old set log's CSV</button><p class="hint" id="synchint">${esc(SYNC_HINT[state])}</p><button class="btn ghost" data-act="sync">Sync now</button><p class="hint">App version ${VERSION}</p>`);
+      `<button class="btn ghost" data-act="import">Import the old set log's CSV</button><p class="hint" id="synchint">${esc(SYNC_HINT[state])}</p><button class="btn ghost" data-act="sync">Sync now</button><p class="hint">App version ${VERSION}${me ? ' · signed in as ' + esc(me.email) + ' · ' + (me.profile === 'main' ? 'challenge plan' : esc(me.profile) + ' plan') : ''}</p>`);
     h += card('Days', keys.length ? keys.map(k => { const d = get(k), q = E.planOf(k); return `<button class="dayrow" data-act="go" data-d="${k}"><span>${esc(P.fmt(k, { weekday: 'short', day: 'numeric', month: 'short' }))} · ${esc(q.title)}<span class="s">${esc(summary(d))}</span></span><span class="pts">${E.challenge ? pts(P.linePts(P.dayLines(d, q))) : ''}</span></button>`; }).join('') : '<p class="muted">Nothing logged yet.</p>');
     return h;
   }
@@ -498,7 +498,8 @@
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState !== 'visible') return;
     const now = P.todayKey();
-    if (S.today !== now) { if (S.date === S.today) S.date = now; S.today = now; safeRender(); }
+    if (S.today !== now) { S.today = now; S.date = now; S.tab = 'today'; safeRender(); } // a new day always opens on today
+    loadMe();
     sync();
   });
   window.addEventListener('online', () => sync());
@@ -510,7 +511,8 @@
     let plan = null;
     if (info.profile && info.profile !== 'main') {
       try { const r = await fetch('/plans/' + info.profile + '.json', { cache: 'no-store', redirect: 'manual' }); if (r.ok) plan = await r.json(); } catch (e) { /* offline */ }
-      if (!plan) plan = me && me.profile === info.profile && me.plan ? me.plan : { week: [], sessions: {} };
+      if (!plan) plan = me && me.profile === info.profile && me.plan ? me.plan : null;
+      if (!plan) return; // couldn't load it: keep what's showing and try again next time
     }
     const next = { email: info.email, profile: info.profile || 'main', plan };
     const changed = JSON.stringify(next) !== JSON.stringify(me);
