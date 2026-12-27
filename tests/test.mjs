@@ -138,8 +138,8 @@ console.log('points sheet: all passed');
 const H = P.homePlanOf;
 assert.equal(P.homeOn('2026-12-23'), false);
 assert.equal(P.homeOn('2026-12-24'), true);
-assert.equal(P.homeOn('2027-01-10', { until: '2027-01-10' }), false, 'gym plan returns on the day you are back');
-assert.equal(P.homeOn('2027-01-09', { until: '2027-01-10' }), true);
+assert.equal(P.homeOn('2027-01-10', { back: '2027-01-10' }), false, 'gym plan returns on the day you are back');
+assert.equal(P.homeOn('2027-01-09', { back: '2027-01-10' }), true);
 assert.deepEqual(H('2026-12-25').items.map(i => i.id), ['mobility', 'core', 'stretch']);
 const all = k => P.linePts(P.dayLines({ ticks: H(k).items.map(i => i.id) }, H(k)));
 assert.equal(all('2026-12-24'), 1.25);
@@ -166,3 +166,5 @@ console.log('home plan: all passed');
 const swV = fs.readFileSync(new URL('../public/sw.js', import.meta.url), 'utf8').match(/training-(v\d+)/)[1];
 const appV = fs.readFileSync(new URL('../public/app.js', import.meta.url), 'utf8').match(/VERSION = '(v\d+)'/)[1];
 assert.equal(swV, appV);
+
+assert.equal(P.homeOn('2026-12-27', { until: '2026-12-24' }), true, 'a date filled in by a stray tap no longer ends the home plan');

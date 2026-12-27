@@ -116,7 +116,8 @@
   const HOME_WEEK = ['circuit', 'run', 'circuit', 'run', 'rest', 'circuit', 'push'];
   const HOME_DAYS = { '2026-12-24': 'light', '2026-12-25': 'easy', '2026-12-26': 'push', '2026-12-27': 'circuit', '2026-12-28': 'push', '2026-12-29': 'circuit', '2026-12-30': 'easy' };
   const BOOST = ['2026-12-26', '2026-12-27', '2026-12-28', '2026-12-29'];
-  const homeOn = (key, home) => key >= ((home && home.from) || HOME_FROM) && !(home && home.until && key >= home.until);
+  // Only a date confirmed with the button (home.back) ends it. The older home.until is ignored: iPhones filled it in just from a tap.
+  const homeOn = (key, home) => key >= HOME_FROM && !(home && home.back && key >= home.back);
   function homePlanOf(key) {
     const base = planOf(key), kind = HOME_DAYS[key] || HOME_WEEK[weekday(key)], clear = key <= '2027-01-03' ? ', if your chest is clear' : '';
     const items = [], lifts = [], add = (id, name, detail) => items.push({ id, name, detail });
@@ -316,6 +317,6 @@
     return { ...mainEngine, effortFor: (L, wk) => effort(L, Math.max(0, wk || 0)) };
   }
 
-  const Plan = { withCore, isCore, ROUTINES, homeOn, homePlanOf, GROUP_NAMES, CARDIO, ALTS, groupOf, altsFor, incOf, resolveLifts, genericEngine, engineFor, DAY, ROLL, START, POINTS, TIERS, KCAL, PROTEIN, dayNum, keyOf, addDays, todayKey, weekday, mondayOf, fmt, planOf, effort, suggest, autoDone, done, dayLines, linePts, weekSummary, foodTarget, range };
+  const Plan = { HOME_FROM, withCore, isCore, ROUTINES, homeOn, homePlanOf, GROUP_NAMES, CARDIO, ALTS, groupOf, altsFor, incOf, resolveLifts, genericEngine, engineFor, DAY, ROLL, START, POINTS, TIERS, KCAL, PROTEIN, dayNum, keyOf, addDays, todayKey, weekday, mondayOf, fmt, planOf, effort, suggest, autoDone, done, dayLines, linePts, weekSummary, foodTarget, range };
   if (typeof module === 'object' && module.exports) module.exports = Plan; else root.Plan = Plan;
 })(typeof self !== 'undefined' ? self : this);

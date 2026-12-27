@@ -206,7 +206,12 @@
     const kcalBit = ft.target ? `<b>${num(+f.kcal || 0)}</b> of ${esc(kcalText(ft))}` : `<b>${num(+f.kcal || 0)}</b> kcal`;
     const protBit = E.protein ? ` · <b>${num(+f.protein || 0)}</b> of ${esc(protText())}` : '';
     h += `<button class="card foodlink" data-act="tab" data-tab="food"><span>Food</span><span>${kcalBit}${protBit}</span></button>`;
-    if (p.home) h += card('Home plan', `<p class="hint">Runs until you're back in Durham. Set the date and the gym and erg plan returns from that day.</p><label class="fld"><span>Back on</span><input type="date" data-f="homeuntil" value="${esc((prefs().home || {}).until || '')}" aria-label="Date you are back in Durham"></label>`);
+    if (E.challenge && k >= P.HOME_FROM) {
+      const back = (prefs().home || {}).back;
+      h += card('Home plan', back
+        ? `<p class="hint">Your gym and erg plan returns on ${esc(P.fmt(back, { weekday: 'long', day: 'numeric', month: 'short' }))}.</p><button class="btn ghost" data-act="homeoff">Clear the date and stay on the home plan</button>`
+        : `<p class="hint">On until you're back in Durham. Pick the date you're back, then tap Set date.</p><label class="fld"><span>Back on</span><input type="date" id="homeback" min="${P.todayKey()}" aria-label="Date you are back in Durham"></label><button class="btn ghost" data-act="homeset">Set date</button>`);
+    }
     h += card('Notes', `<textarea data-f="notes" placeholder="How it felt, niggles, swaps" aria-label="Notes">${esc(d.notes || '')}</textarea>`);
     return h;
   }
@@ -292,12 +297,12 @@
     setup: 'Sync is not set up yet, so your data stays on this device. The README has the setup steps.',
     error: 'The last sync failed. Everything is still saved on this device.',
   };
-  const VERSION = 'v10'; // keep in step with the cache name in sw.js
+  const VERSION = 'v11'; // keep in step with the cache name in sw.js
   function viewHistory() {
     const keys = dates().filter(k => has(get(k))).sort().reverse();
     let h = `<header class="top"><span></span><div><h1>History</h1><div class="sub">${keys.length} day${keys.length === 1 ? '' : 's'} logged</div></div><span></span></header>`;
     h += card('Your data', `<button class="btn" data-act="csv" data-kind="sets">Download sets for Excel</button><button class="btn ghost" data-act="csv" data-kind="food">Download food for Excel</button>` +
-      `<button class="btn ghost" data-act="import">Import the old set log's CSV</button><p class="hint" id="synchint">${esc(SYNC_HINT[state])}</p><button class="btn ghost" data-act="sync">Sync now</button><p class="hint">App version ${VERSION}${me ? ' · signed in as ' + esc(me.email) + ' · ' + (me.profile === 'main' ? 'challenge plan' : esc(me.profile) + ' plan') : ''}</p>`);
+      `<button class="btn ghost" data-act="import">Import the old set log's CSV</button><p class="hint" id="synchint">${esc(SYNC_HINT[state])}</p><button class="btn ghost" data-act="sync">Sync now</button><p class="hint">App version ${VERSION}${me ? ' · signed in as ' + esc(me.email) + ' · ' + (me.profile === 'main' ? (P.homeOn(P.todayKey(), prefs().home) ? 'home plan' : 'gym plan') : esc(me.profile) + ' plan') : ''}</p>`);
     h += card('Days', keys.length ? keys.map(k => { const d = get(k), q = E.planOf(k); return `<button class="dayrow" data-act="go" data-d="${k}"><span>${esc(P.fmt(k, { weekday: 'short', day: 'numeric', month: 'short' }))} · ${esc(q.title)}<span class="s">${esc(summary(d))}</span></span><span class="pts">${E.challenge ? pts(P.linePts(P.dayLines(d, q))) : ''}</span></button>`; }).join('') : '<p class="muted">Nothing logged yet.</p>');
     return h;
   }
@@ -437,6 +442,12 @@
       if (!n) { toast('Type a name first'); return; }
       addExtra(k, E.planOf(k), { n, kind: S.custom === 'cardio' ? 'cardio' : 'lift' });
     }
+    else if (a === 'homeset') {
+      const v = ($('#homeback') || {}).value || '';
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(v) || v < P.todayKey()) { toast('Pick today or a later date first'); return; }
+      edit('prefs', d => { d.home = { back: v }; }); render(); toast('Gym plan returns on ' + P.fmt(v, { weekday: 'short', day: 'numeric', month: 'short' }));
+    }
+    else if (a === 'homeoff') { edit('prefs', d => { d.home = {}; }); render(); toast('Home plan is on'); }
     else if (a === 'delex') { edit(k, d => { (d.extras || []).splice(+b.dataset.i, 1); }); render(); }
     else if (a === 'csv') csv(b.dataset.kind);
     else if (a === 'import') $('#importFile').click();
@@ -472,11 +483,6 @@
   document.addEventListener('change', e => {
     const t = e.target, k = S.date;
     if (t.dataset.f === 'addex' && t.value) { const type = t.value; edit(k, d => { (d.extras = d.extras || []).push({ type, count: P.POINTS[type][2] ? '' : 1 }); }); render(); }
-    else if (t.dataset.f === 'homeuntil') {
-      const v = /^\d{4}-\d{2}-\d{2}$/.test(t.value) ? t.value : '';
-      edit('prefs', d => { d.home = { ...(d.home || {}), until: v }; });
-      t.blur(); render(); toast(v ? 'Gym plan returns on ' + P.fmt(v, { weekday: 'short', day: 'numeric', month: 'short' }) : 'Home plan stays on');
-    }
     else if (t.dataset.f === 'addkeep') { S.keep = t.checked; }
     else if (t.dataset.f === 'addpick' && t.value) {
       const [kind, ...rest] = t.value.split(':'), n = rest.join(':');
