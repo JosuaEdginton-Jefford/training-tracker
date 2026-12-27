@@ -207,7 +207,7 @@
     const protBit = E.protein ? ` · <b>${num(+f.protein || 0)}</b> of ${esc(protText())}` : '';
     h += `<button class="card foodlink" data-act="tab" data-tab="food"><span>Food</span><span>${kcalBit}${protBit}</span></button>`;
     if (E.challenge && k >= P.HOME_FROM) {
-      const back = (prefs().home || {}).back;
+      const back = P.backDate(prefs().home);
       h += card('Home plan', back
         ? `<p class="hint">Your gym and erg plan returns on ${esc(P.fmt(back, { weekday: 'long', day: 'numeric', month: 'short' }))}.</p><button class="btn ghost" data-act="homeoff">Clear the date and stay on the home plan</button>`
         : `<p class="hint">On until you're back in Durham. Pick the date you're back, then tap Set date.</p><label class="fld"><span>Back on</span><input type="date" id="homeback" min="${P.todayKey()}" aria-label="Date you are back in Durham"></label><button class="btn ghost" data-act="homeset">Set date</button>`);
@@ -297,7 +297,7 @@
     setup: 'Sync is not set up yet, so your data stays on this device. The README has the setup steps.',
     error: 'The last sync failed. Everything is still saved on this device.',
   };
-  const VERSION = 'v11'; // keep in step with the cache name in sw.js
+  const VERSION = 'v12'; // keep in step with the cache name in sw.js
   function viewHistory() {
     const keys = dates().filter(k => has(get(k))).sort().reverse();
     let h = `<header class="top"><span></span><div><h1>History</h1><div class="sub">${keys.length} day${keys.length === 1 ? '' : 's'} logged</div></div><span></span></header>`;
@@ -447,7 +447,7 @@
       if (!/^\d{4}-\d{2}-\d{2}$/.test(v) || v < P.todayKey()) { toast('Pick today or a later date first'); return; }
       edit('prefs', d => { d.home = { back: v }; }); render(); toast('Gym plan returns on ' + P.fmt(v, { weekday: 'short', day: 'numeric', month: 'short' }));
     }
-    else if (a === 'homeoff') { edit('prefs', d => { d.home = {}; }); render(); toast('Home plan is on'); }
+    else if (a === 'homeoff') { edit('prefs', d => { d.home = { stay: true }; }); render(); toast('Home plan is on'); }
     else if (a === 'delex') { edit(k, d => { (d.extras || []).splice(+b.dataset.i, 1); }); render(); }
     else if (a === 'csv') csv(b.dataset.kind);
     else if (a === 'import') $('#importFile').click();
@@ -538,7 +538,14 @@
   show('local');
   if (me && me.plan && me.plan.name) $('.brand').textContent = me.plan.name;
   render();
-  loadMe().then(sync);
+  // One-off: the stretch done on 16 Dec was never ticked. Runs once, after the first sync has the day.
+  function patchStretch() {
+    if (!me || me.profile !== 'main' || !db.days['2026-12-16'] || state !== 'idle' || prefs().stretch16) return;
+    edit('2026-12-16', d => { d.ticks = [...new Set([...(d.ticks || []), 'stretch'])]; });
+    edit('prefs', d => { d.stretch16 = true; });
+    safeRender();
+  }
+  loadMe().then(sync).then(patchStretch);
   // iPhones keep a Home Screen app in memory for days, so look for a new version each time it's opened, and load it.
   // Everything typed is already saved on the device, but wait until no field is in use.
   if ('serviceWorker' in navigator) {

@@ -10,11 +10,11 @@ assert.equal(p('2026-12-21').code, 'A');
 assert.equal(p('2026-12-21').week, 2);
 assert.equal(p('2026-12-21').lifts[0].target, '2 x 8-10', 'Week 2 repeats 2 sets');
 assert.match(p('2026-12-21').lifts[0].eff.aim, /^4-5 reps in reserve/, 'hack squat is new in week 2');
-assert.match(p('2026-12-28').lifts[0].eff.aim, /^2-3 reps in reserve/, 'week 3 builds');
-assert.equal(p('2026-12-28').lifts[1].target, '3 x 6-8');
+assert.match(p('2027-01-04').lifts[1].eff.aim, /^2-3 reps in reserve/, 'week 4 builds');
+assert.equal(p('2027-01-04').lifts[1].target, '3 x 6-8');
 assert.equal(p('2026-12-24').code, 'UT1');
 assert.match(p('2026-12-24').erg[0].target, /2:15, rate 22/);
-assert.match(p('2026-12-31').erg[2].target, /2:08, rate 26/);
+assert.match(p('2027-01-14').erg[2].target, /2:08, rate 26/);
 assert.equal(p('2026-12-25').rest, true);
 assert.equal(p('2026-12-16').gym, 'B', 'week 1 Wednesday was Gym B plus UT2');
 assert.deepEqual(p('2026-12-27').items.map(i => i.id), ['ut2', 'stretch', 'core', 'pushups']);
@@ -168,3 +168,13 @@ const appV = fs.readFileSync(new URL('../public/app.js', import.meta.url), 'utf8
 assert.equal(swV, appV);
 
 assert.equal(P.homeOn('2026-12-27', { until: '2026-12-24' }), true, 'a date filled in by a stray tap no longer ends the home plan');
+
+// ---- Back in Durham on the evening of 31 Dec ----
+assert.equal(P.homeOn('2026-12-31'), true); assert.equal(P.homeOn('2027-01-01'), false);
+assert.equal(P.homeOn('2027-01-01', { stay: true }), true, 'can stay on the home plan');
+assert.deepEqual(H('2026-12-31').items.map(i => i.id), ['core', 'stretch']);
+assert.equal(p('2027-01-01').rest, true);
+assert.equal(p('2027-01-02').lifts[0].target, '2 x 8-10 heavy');
+assert.match(p('2027-01-03').erg[0].target, /2:27-2:30/);
+assert.match(p('2027-01-11').lifts[1].eff.aim, /^1-2/);
+console.log('return to Durham: all passed');

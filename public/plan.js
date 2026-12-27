@@ -14,11 +14,12 @@
 
   // Five weeks from Mon 14 Dec 2026. Week 1 was mostly missed, so Week 2 repeats its loading.
   const START = '2026-12-14';
-  const UT2 = '2:24-2:27';
-  const UT1 = [['2:15', '2:12', '2:09'], ['2:15', '2:12', '2:09'], ['2:14', '2:11', '2:08'], ['2:12', '2:09', '2:06'], ['2:12', '2:09', '2:06']];
-  const SETS = [2, 2, 3, 3, 2];
-  const RIR = [[3, 4], [3, 4], [2, 3], [1, 2], [3, 3]];
-  const PHASE = ['Intro', 'Finding your weights', 'Build: add load', 'Heavy week: rep PBs', 'Lighter week'];
+  // Back in Durham on 31 Dec after two weeks off and a chest infection: ease in, build, then push
+  const UT2 = ['2:24-2:27', '2:24-2:27', '2:27-2:30', '2:24-2:27', '2:24-2:27'];
+  const UT1 = [['2:15', '2:12', '2:09'], ['2:15', '2:12', '2:09'], ['2:15', '2:12', '2:09'], ['2:15', '2:12', '2:09'], ['2:14', '2:11', '2:08']];
+  const SETS = [2, 2, 2, 3, 3];
+  const RIR = [[3, 4], [3, 4], [3, 4], [2, 3], [1, 2]];
+  const PHASE = ['Intro', 'Finding your weights', 'Back in: easy start', 'Build: add load', 'Push week'];
   const GYM = {
     A: [
       { n: 'Hack squat', r: '8-10', inc: 'lower', isNew: true },
@@ -45,13 +46,13 @@
   const WEEK = ['A', 'UT2', 'B', 'UT1', 'Rest', 'C', 'UT2'];
   const WEEK1 = ['Pull', '-', 'B+UT2', 'UT1', 'C', 'Rest', 'UT2'];
   const TITLE = { A: 'Gym A', B: 'Gym B', C: 'Gym C', UT1: "UT1 3x10'", UT2: "UT2 2x25'", 'B+UT2': 'Gym B, then UT2', Rest: 'Rest day', Pull: 'Pull session', '-': 'Nothing planned' };
-  const NOTE = { '2026-12-19': 'Travel day', '2026-12-24': 'Christmas Eve', '2026-12-25': 'Christmas Day', '2026-12-26': 'Boxing Day', '2026-12-31': "New Year's Eve", '2027-01-01': "New Year's Day" };
+  const NOTE = { '2026-12-19': 'Travel day', '2026-12-24': 'Christmas Eve', '2026-12-25': 'Christmas Day', '2026-12-26': 'Boxing Day', '2026-12-31': "New Year's Eve, 12:53 train to Durham", '2027-01-01': "New Year's Day" };
   const UT1FEEL = [['RPE 7', 'settle in'], ['RPE 7-8', 'hold the split'], ['RPE 8', 'hardest piece, still in control']];
 
   function effort(L, wk) {
     let [a, b] = RIR[wk], why = '';
     if (L.inc === 'easy') { a = 4; b = 5; why = 'light day for your legs'; }
-    else if (L.isNew && wk <= 1) { a++; b++; why = 'new lift, keep the form clean'; }
+    else if (L.isNew && wk <= 3) { a++; b++; why = 'new lift, keep the form clean'; }
     else if (L.inc === 'iso') { a = Math.max(a - 1, 0); b = Math.max(b - 1, 1); why = 'small muscle, safe to push closer'; }
     const span = (x, y) => (x === y ? String(x) : x + '-' + y);
     return { aim: span(a, b) + ' reps in reserve · RPE ' + span(10 - b, 10 - a), why };
@@ -68,8 +69,8 @@
       add('weights', 'Gym ' + gym, lifts.length + ' lifts');
     }
     if (code === 'UT2' || code === 'B+UT2') {
-      add('ut2', "UT2 2x25'", UT2);
-      for (let p = 1; p <= 2; p++) erg.push({ label: 'UT2 piece ' + p, target: "25' at " + UT2 + ', rate 18-20', eff: { aim: 'RPE 4', why: 'easy and steady, you could hold a chat' } });
+      add('ut2', "UT2 2x25'", UT2[wk]);
+      for (let p = 1; p <= 2; p++) erg.push({ label: 'UT2 piece ' + p, target: "25' at " + UT2[wk] + ', rate 18-20', eff: { aim: 'RPE 4', why: 'easy and steady, you could hold a chat' } });
     }
     if (code === 'UT1') {
       add('ut1', "UT1 3x10'", UT1[wk][0] + ' to ' + UT1[wk][2]);
@@ -114,10 +115,12 @@
     return { ...p, lifts: [...p.lifts, ...core], items: p.items.map(it => (it.id === 'core' ? { ...it, detail: '2 lifts x 3 sets' } : it)) };
   }
   const HOME_WEEK = ['circuit', 'run', 'circuit', 'run', 'rest', 'circuit', 'push'];
-  const HOME_DAYS = { '2026-12-24': 'light', '2026-12-25': 'easy', '2026-12-26': 'push', '2026-12-27': 'circuit', '2026-12-28': 'push', '2026-12-29': 'circuit', '2026-12-30': 'easy' };
+  const HOME_DAYS = { '2026-12-24': 'light', '2026-12-25': 'easy', '2026-12-26': 'push', '2026-12-27': 'circuit', '2026-12-28': 'push', '2026-12-29': 'circuit', '2026-12-30': 'easy', '2026-12-31': 'light' };
+  const HOME_BACK = '2027-01-01'; // back in Durham the evening before
   const BOOST = ['2026-12-26', '2026-12-27', '2026-12-28', '2026-12-29'];
   // Only a date confirmed with the button (home.back) ends it. The older home.until is ignored: iPhones filled it in just from a tap.
-  const homeOn = (key, home) => key >= HOME_FROM && !(home && home.back && key >= home.back);
+  const backDate = home => (home && home.back) || (home && home.stay ? '' : HOME_BACK);
+  const homeOn = (key, home) => key >= HOME_FROM && !(backDate(home) && key >= backDate(home));
   function homePlanOf(key) {
     const base = planOf(key), kind = HOME_DAYS[key] || HOME_WEEK[weekday(key)], clear = key <= '2027-01-03' ? ', if your chest is clear' : '';
     const items = [], lifts = [], add = (id, name, detail) => items.push({ id, name, detail });
@@ -150,8 +153,7 @@
     const hit = working.every(s => +s.reps >= hi);
     const kg = top ? top + ' kg' : '';
     let aim;
-    if (wk === 4) aim = (kg || 'Same as last time') + ', stopping earlier';
-    else if (L.inc === 'easy') aim = (kg || 'Same as last time') + ', kept easy';
+    if (L.inc === 'easy') aim = (kg || 'Same as last time') + ', kept easy';
     else if (!hit) aim = (kg ? kg + ', aim for ' : 'get ') + hi + ' on every set';
     else if (L.inc === 'bw') aim = 'Add 2.5 kg, or keep adding reps';
     else if (L.inc === 'iso') aim = 'One step up from ' + (kg || 'last time');
@@ -317,6 +319,6 @@
     return { ...mainEngine, effortFor: (L, wk) => effort(L, Math.max(0, wk || 0)) };
   }
 
-  const Plan = { HOME_FROM, withCore, isCore, ROUTINES, homeOn, homePlanOf, GROUP_NAMES, CARDIO, ALTS, groupOf, altsFor, incOf, resolveLifts, genericEngine, engineFor, DAY, ROLL, START, POINTS, TIERS, KCAL, PROTEIN, dayNum, keyOf, addDays, todayKey, weekday, mondayOf, fmt, planOf, effort, suggest, autoDone, done, dayLines, linePts, weekSummary, foodTarget, range };
+  const Plan = { HOME_FROM, backDate, withCore, isCore, ROUTINES, homeOn, homePlanOf, GROUP_NAMES, CARDIO, ALTS, groupOf, altsFor, incOf, resolveLifts, genericEngine, engineFor, DAY, ROLL, START, POINTS, TIERS, KCAL, PROTEIN, dayNum, keyOf, addDays, todayKey, weekday, mondayOf, fmt, planOf, effort, suggest, autoDone, done, dayLines, linePts, weekSummary, foodTarget, range };
   if (typeof module === 'object' && module.exports) module.exports = Plan; else root.Plan = Plan;
 })(typeof self !== 'undefined' ? self : this);
